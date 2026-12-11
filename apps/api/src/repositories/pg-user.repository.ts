@@ -1,5 +1,6 @@
 import type { Pool as PgPool } from 'pg';
-import type { User, UserRole } from '../domain/entities.js';
+import { isPgErrorCode } from '../db/pool.js';
+import { normalizeEmail, type User, type UserRole } from '../domain/entities.js';
 import { ConflictError } from '../domain/errors.js';
 import type { CreateUserRecord, IUserRepository } from '../domain/ports.js';
 
@@ -23,15 +24,11 @@ function mapUserRow(row: UserRow): User {
   };
 }
 
-function isUniqueViolation(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && (error as { code?: string }).code === '23505';
-}
-
 export class PgUserRepository implements IUserRepository {
   constructor(private readonly pool: PgPool) {}
 
   async findByEmail(email: string): Promise<User | null> {
-    const normalized = email.trim().toLowerCase();
+    const normalized = normalizeEmail(email);
     const res = await this.pool.query<UserRow>(
       `SELECT id, email, name, password_hash, role, created_at
        FROM users
@@ -54,7 +51,7 @@ export class PgUserRepository implements IUserRepository {
   }
 
   async create(input: CreateUserRecord): Promise<User> {
-    const normalizedEmail = input.email.trim().toLowerCase();
+    const normalizedEmail = normalizeEmail(input.email);
     try {
       const res = await this.pool.query<UserRow>(
         `INSERT INTO users (email, name, password_hash, role)
@@ -64,7 +61,7 @@ export class PgUserRepository implements IUserRepository {
       );
       return mapUserRow(res.rows[0]);
     } catch (error) {
-      if (isUniqueViolation(error)) {
+      if (isPgErrorCode(error, '23505')) {
         throw new ConflictError('An account with this email already exists', 'EMAIL_ALREADY_EXISTS');
       }
       throw error;

@@ -41,6 +41,15 @@ export async function pingDatabase(pool: PgPool): Promise<boolean> {
   }
 }
 
+export function isPgErrorCode(error: unknown, code: string): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code?: unknown }).code === code
+  );
+}
+
 export async function withTransaction<T>(
   pool: PgPool,
   fn: (client: PoolClient) => Promise<T>,

@@ -29,6 +29,10 @@ export interface AuthenticatedUser {
   role: UserRole;
 }
 
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
 export function toSafeUser(user: User): SafeUser {
   return {
     id: user.id,

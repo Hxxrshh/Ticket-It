@@ -22,9 +22,16 @@ describe('Auth API integration (real PostgreSQL)', () => {
     await closeTestPool();
   });
 
-  it('POST /api/auth/register creates a customer, normalizes email, hashes password, and forces customer role', async () => {
+  it('POST /api/auth/register creates a customer with omitted name as null, normalizes email, hashes password, and forces customer role', async () => {
     const pool = getTestPool();
     const app = createApp({ pool });
+
+    const omitNameRes = await request(app).post('/api/auth/register').send({
+      email: 'nometa@example.com',
+      password: 'Password123!',
+    });
+    expect(omitNameRes.status).toBe(201);
+    expect(omitNameRes.body.user.name).toBeNull();
 
     const res = await request(app).post('/api/auth/register').send({
       email: '  Alice.Smith@Example.COM ',

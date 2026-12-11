@@ -1,4 +1,4 @@
-import { type SafeUser, toSafeUser } from '../domain/entities.js';
+import { normalizeEmail, type SafeUser, toSafeUser } from '../domain/entities.js';
 import { ConflictError, UnauthorizedError } from '../domain/errors.js';
 import type { IPasswordHasher, ITokenService, IUserRepository } from '../domain/ports.js';
 
@@ -24,7 +24,7 @@ export class AuthService {
   ) {}
 
   async register(input: RegisterCommand): Promise<{ user: SafeUser }> {
-    const email = input.email.trim().toLowerCase();
+    const email = normalizeEmail(input.email);
     const trimmedName = typeof input.name === 'string' ? input.name.trim() : '';
     const name = trimmedName.length > 0 ? trimmedName : null;
 
@@ -45,7 +45,7 @@ export class AuthService {
   }
 
   async login(input: LoginCommand): Promise<{ token: string; user: SafeUser }> {
-    const email = input.email.trim().toLowerCase();
+    const email = normalizeEmail(input.email);
     const user = await this.userRepository.findByEmail(email);
 
     if (!user) {
