@@ -1,0 +1,55 @@
+# Dependencies
+node_modules/
+
+# Environment files
+.env
+.env.*
+!.env.example
+apps/*/.env
+apps/*/.env.*
+!apps/*/.env.example
+
+# Build outputs
+dist/
+build/
+coverage/
+apps/*/dist/
+apps/*/coverage/
+*.tsbuildinfo
+apps/*/*.tsbuildinfo
+
+# Playwright test artifacts
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+
+# Local-only DevOps & internal reference files
+docs/devops-and-deployment.md
+docker-compose.yml
+docker-compose.*.yml
+infra/
+.github/
+Dockerfile
+Dockerfile.*
+apps/*/Dockerfile
+apps/*/Dockerfile.*
+.dockerignore
+k8s/
+argocd/
+ansible/
+monitoring/
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Terraform / Ansible / IDE temp files
+*.tfstate
+*.tfstate.*
+.terraform/
+*.retry
+.vscode/
+.idea/
