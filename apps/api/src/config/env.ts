@@ -1,0 +1,96 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
+import { z } from 'zod';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+let envFilesLoaded = false;
+
+export function loadEnvFiles(): void {
+  if (envFilesLoaded) {
+    return;
+  }
+  const apiEnvPath = path.resolve(__dirname, '../../.env');
+  const rootEnvPath = path.resolve(__dirname, '../../../../.env');
+  dotenv.config({ path: apiEnvPath, override: false });
+  dotenv.config({ path: rootEnvPath, override: false });
+  envFilesLoaded = true;
+}
+
+const postgresUrlSchema = z
+  .string()
+  .trim()
+  .min(1, 'Database URL is required')
+  .refine(
+    (val) => val.startsWith('postgres://') || val.startsWith('postgresql://'),
+    'Database URL must start with postgres:// or postgresql://',
+  );
+
+const rawEnvSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  DATABASE_URL: postgresUrlSchema,
+  TEST_DATABASE_URL: postgresUrlSchema.optional(),
+  JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),
+  JWT_EXPIRES_IN: z.string().trim().min(1).default('1d'),
+  CORS_ORIGIN: z.string().default('http://localhost:5173'),
+  SEED_ADMIN_EMAIL: z
+    .string()
+    .trim()
+    .email()
+    .transform((v) => v.toLowerCase())
+    .default('admin@example.com'),
+  SEED_ADMIN_PASSWORD: z.string().min(8).default('AdminPass123!'),
+});
+
+export interface EnvConfig {
+  NODE_ENV: 'development' | 'test' | 'production';
+  PORT: number;
+  DATABASE_URL: string;
+  TEST_DATABASE_URL?: string;
+  JWT_SECRET: string;
+  JWT_EXPIRES_IN: string;
+  CORS_ORIGINS: string[];
+  SEED_ADMIN_EMAIL: string;
+  SEED_ADMIN_PASSWORD: string;
+}
+
+export function parseCorsOrigins(raw: string): string[] {
+  const origins = raw
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+  if (origins.length === 0) {
+    throw new Error('CORS_ORIGIN must contain at least one origin');
+  }
+  return origins;
+}
+
+export function parseEnv(raw: NodeJS.ProcessEnv): EnvConfig {
+  const parsed = rawEnvSchema.parse(raw);
+  const corsOrigins = parseCorsOrigins(parsed.CORS_ORIGIN);
+
+  return {
+    NODE_ENV: parsed.NODE_ENV,
+    PORT: parsed.PORT,
+    DATABASE_URL: parsed.DATABASE_URL,
+    TEST_DATABASE_URL: parsed.TEST_DATABASE_URL,
+    JWT_SECRET: parsed.JWT_SECRET,
+    JWT_EXPIRES_IN: parsed.JWT_EXPIRES_IN,
+    CORS_ORIGINS: corsOrigins,
+    SEED_ADMIN_EMAIL: parsed.SEED_ADMIN_EMAIL,
+    SEED_ADMIN_PASSWORD: parsed.SEED_ADMIN_PASSWORD,
+  };
+}
+
+let cachedEnv: EnvConfig | null = null;
+
+export function getEnv(): EnvConfig {
+  if (!cachedEnv) {
+    loadEnvFiles();
+    cachedEnv = parseEnv(process.env);
+  }
+  return cachedEnv;
+}
