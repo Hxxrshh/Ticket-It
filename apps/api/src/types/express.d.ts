@@ -1,13 +1,9 @@
-export {};
+import type { AuthenticatedUser } from '../domain/entities.js';
 
 declare global {
   namespace Express {
     interface Request {
-      user?: {
-        id: string;
-        email: string;
-        role: 'customer' | 'admin';
-      };
+      user?: AuthenticatedUser;
       validated?: {
         body?: unknown;
         query?: unknown;

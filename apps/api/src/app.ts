@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import { createContainer, type ContainerOverrides } from './container.js';
 import { ForbiddenError } from './domain/errors.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
+import { createApiRouter } from './routes/index.js';
 
 export function createApp(overrides: ContainerOverrides = {}): Express {
   const container = createContainer(overrides);
@@ -14,7 +15,11 @@ export function createApp(overrides: ContainerOverrides = {}): Express {
   app.use(
     cors({
       origin: (origin, callback) => {
-        if (!origin || container.corsOrigins.includes('*') || container.corsOrigins.includes(origin)) {
+        if (
+          !origin ||
+          container.corsOrigins.includes('*') ||
+          container.corsOrigins.includes(origin)
+        ) {
           callback(null, true);
           return;
         }
@@ -29,6 +34,13 @@ export function createApp(overrides: ContainerOverrides = {}): Express {
 
   app.get('/healthz', container.healthController.healthz);
   app.get('/readyz', container.healthController.readyz);
+
+  app.use(
+    '/api',
+    createApiRouter({
+      authController: container.authController,
+    }),
+  );
 
   app.use(notFoundHandler);
   app.use(errorHandler);
