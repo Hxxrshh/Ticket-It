@@ -1,0 +1,37 @@
+import cors from 'cors';
+import express, { type Express } from 'express';
+import helmet from 'helmet';
+import { createContainer, type ContainerOverrides } from './container.js';
+import { ForbiddenError } from './domain/errors.js';
+import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
+
+export function createApp(overrides: ContainerOverrides = {}): Express {
+  const container = createContainer(overrides);
+  const app = express();
+
+  app.disable('x-powered-by');
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        if (!origin || container.corsOrigins.includes('*') || container.corsOrigins.includes(origin)) {
+          callback(null, true);
+          return;
+        }
+        callback(new ForbiddenError('Origin not allowed by CORS', 'CORS_FORBIDDEN'));
+      },
+      credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization'],
+    }),
+  );
+  app.use(express.json({ limit: '1mb' }));
+
+  app.get('/healthz', container.healthController.healthz);
+  app.get('/readyz', container.healthController.readyz);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}
