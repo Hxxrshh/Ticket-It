@@ -292,6 +292,8 @@ export const apiClient = {
       state: string;
       country: string;
       timezone: string;
+      venueType?: 'standard' | 'theater' | 'stadium' | 'arena';
+      layoutConfig?: Record<string, unknown>;
     },
   ): Promise<{ venue: VenueDto }> {
     return request('/admin/venues', { method: 'POST', token, body: payload });
@@ -319,7 +321,16 @@ export const apiClient = {
   createVenueSection(
     token: string,
     venueId: string,
-    payload: { name: string; description?: string; sortOrder?: number },
+    payload: {
+      name: string;
+      description?: string;
+      sortOrder?: number;
+      standName?: string;
+      tier?: string;
+      category?: string;
+      colorHex?: string;
+      geometryConfig?: Record<string, unknown>;
+    },
   ): Promise<{ section: VenueSectionDto }> {
     return request(`/admin/venues/${venueId}/sections`, { method: 'POST', token, body: payload });
   },

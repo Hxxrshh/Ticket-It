@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Accessibility, Building2, Grid3X3, Layers, Plus } from 'lucide-react';
 import { apiClient, ApiClientError } from '../api/client';
-import type { VenueDto, VenueLayoutDto } from '../types/api';
+import type { EventSeatDto, VenueDto, VenueLayoutDto, VenueType } from '../types/api';
+import { StadiumMap } from './stadium/StadiumMap';
 
 interface VenueManagerPanelProps {
   token: string;
@@ -22,12 +23,21 @@ export function VenueManagerPanel({ token, onNotify }: VenueManagerPanelProps) {
   const [venueState, setVenueState] = useState('');
   const [venueCountry, setVenueCountry] = useState('India');
   const [venueTimezone, setVenueTimezone] = useState('Asia/Kolkata');
+  const [venueType, setVenueType] = useState<VenueType>('stadium');
   const [creatingVenue, setCreatingVenue] = useState(false);
 
   // Create section form
   const [sectionName, setSectionName] = useState('');
   const [sectionDesc, setSectionDesc] = useState('');
   const [sectionOrder, setSectionOrder] = useState('1');
+  const [standName, setStandName] = useState('North Stand');
+  const [sectionTier, setSectionTier] = useState('lower');
+  const [sectionCategory, setSectionCategory] = useState('general');
+  const [sectionColor, setSectionColor] = useState('#2563EB');
+  const [geomX, setGeomX] = useState('260');
+  const [geomY, setGeomY] = useState('120');
+  const [geomW, setGeomW] = useState('680');
+  const [geomH, setGeomH] = useState('110');
   const [creatingSection, setCreatingSection] = useState(false);
 
   // Bulk seats form
@@ -108,6 +118,7 @@ export function VenueManagerPanel({ token, onNotify }: VenueManagerPanelProps) {
         state: venueState.trim() || 'MH',
         country: venueCountry.trim() || 'India',
         timezone: venueTimezone.trim() || 'Asia/Kolkata',
+        venueType,
       });
       setVenues((prev) => [res.venue, ...prev]);
       setSelectedVenueId(res.venue.id);
@@ -135,6 +146,18 @@ export function VenueManagerPanel({ token, onNotify }: VenueManagerPanelProps) {
         name: sectionName.trim(),
         description: sectionDesc.trim() || undefined,
         sortOrder: Number.parseInt(sectionOrder, 10) || 1,
+        standName: standName.trim() || undefined,
+        tier: sectionTier.trim() || undefined,
+        category: sectionCategory.trim() || undefined,
+        colorHex: /^#[0-9a-fA-F]{6}$/.test(sectionColor.trim())
+          ? sectionColor.trim()
+          : undefined,
+        geometryConfig: {
+          x: Number(geomX) || 0,
+          y: Number(geomY) || 0,
+          width: Number(geomW) || 220,
+          height: Number(geomH) || 110,
+        },
       });
       setSectionName('');
       setSectionDesc('');
@@ -283,6 +306,17 @@ export function VenueManagerPanel({ token, onNotify }: VenueManagerPanelProps) {
               className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
             />
           </div>
+          <select
+            aria-label="Venue type"
+            value={venueType}
+            onChange={(e) => setVenueType(e.target.value as VenueType)}
+            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+          >
+            <option value="stadium">Stadium</option>
+            <option value="theater">Theater</option>
+            <option value="arena">Arena</option>
+            <option value="standard">Standard</option>
+          </select>
           <button
             type="submit"
             disabled={creatingVenue}
@@ -347,6 +381,78 @@ export function VenueManagerPanel({ token, onNotify }: VenueManagerPanelProps) {
                     value={sectionOrder}
                     onChange={(e) => setSectionOrder(e.target.value)}
                     className="px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    placeholder="Stand (e.g. North Stand)"
+                    value={standName}
+                    onChange={(e) => setStandName(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
+                  />
+                  <select
+                    aria-label="Section tier"
+                    value={sectionTier}
+                    onChange={(e) => setSectionTier(e.target.value)}
+                    className="px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                  >
+                    <option value="lower">Lower</option>
+                    <option value="upper">Upper</option>
+                    <option value="vip">VIP</option>
+                    <option value="main">Main</option>
+                  </select>
+                  <select
+                    aria-label="Section category"
+                    value={sectionCategory}
+                    onChange={(e) => setSectionCategory(e.target.value)}
+                    className="px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                  >
+                    <option value="general">General</option>
+                    <option value="premium">Premium</option>
+                    <option value="vip">VIP</option>
+                    <option value="accessible">Accessible</option>
+                  </select>
+                </div>
+                <div className="grid grid-cols-5 gap-1.5">
+                  <input
+                    type="number"
+                    placeholder="X"
+                    title="SVG X"
+                    value={geomX}
+                    onChange={(e) => setGeomX(e.target.value)}
+                    className="px-2 py-1.5 rounded-lg border border-slate-300 text-xs"
+                  />
+                  <input
+                    type="number"
+                    placeholder="Y"
+                    title="SVG Y"
+                    value={geomY}
+                    onChange={(e) => setGeomY(e.target.value)}
+                    className="px-2 py-1.5 rounded-lg border border-slate-300 text-xs"
+                  />
+                  <input
+                    type="number"
+                    placeholder="W"
+                    title="SVG Width"
+                    value={geomW}
+                    onChange={(e) => setGeomW(e.target.value)}
+                    className="px-2 py-1.5 rounded-lg border border-slate-300 text-xs"
+                  />
+                  <input
+                    type="number"
+                    placeholder="H"
+                    title="SVG Height"
+                    value={geomH}
+                    onChange={(e) => setGeomH(e.target.value)}
+                    className="px-2 py-1.5 rounded-lg border border-slate-300 text-xs"
+                  />
+                  <input
+                    type="color"
+                    aria-label="Section color"
+                    value={sectionColor}
+                    onChange={(e) => setSectionColor(e.target.value)}
+                    className="w-full h-8 rounded-lg border border-slate-300 cursor-pointer"
                   />
                 </div>
                 <button
@@ -433,6 +539,54 @@ export function VenueManagerPanel({ token, onNotify }: VenueManagerPanelProps) {
             </div>
 
             {/* Layout Preview */}
+            {layout.venue.venueType === 'stadium' && layout.sections.some((s) => s.seats.length > 0) && (
+              <div className="space-y-2">
+                <h3 className="font-display text-lg font-bold text-slate-950">
+                  Interactive Stadium Preview
+                </h3>
+                <StadiumMap
+                  seats={layout.sections.flatMap((sec): EventSeatDto[] =>
+                    sec.seats.map((seat) => ({
+                      id: seat.id,
+                      eventId: layout.venue.id,
+                      venueSeatId: seat.id,
+                      sectionName: sec.name,
+                      standName: sec.standName,
+                      tier: sec.tier,
+                      sectionCategory: sec.category,
+                      rowLabel: seat.rowLabel,
+                      seatNumber: seat.seatNumber,
+                      seatLabel: seat.seatLabel,
+                      xPosition: seat.xPosition,
+                      yPosition: seat.yPosition,
+                      seatType: seat.seatType,
+                      isAccessible: seat.isAccessible,
+                      price: 0,
+                      currency: 'INR',
+                      status: 'available',
+                      heldExpiresAt: null,
+                    })),
+                  )}
+                  sectionsMeta={layout.sections.map((sec) => ({
+                    sectionName: sec.name,
+                    standName: sec.standName,
+                    tier: sec.tier,
+                    category: sec.category,
+                    colorHex: sec.colorHex,
+                    geometryConfig: sec.geometryConfig,
+                    price: 0,
+                    currency: 'INR',
+                    totalSeats: sec.seats.length,
+                    availableSeats: sec.seats.length,
+                  }))}
+                  layoutConfig={layout.venue.layoutConfig}
+                  selectedSeatIds={[]}
+                  onToggleSeat={() => undefined}
+                  disabled
+                />
+              </div>
+            )}
+
             <div className="bg-white border-2 border-slate-900 rounded-2xl p-5 shadow-[4px_4px_0px_#0f172a] space-y-4">
               <h3 className="font-display text-lg font-bold text-slate-950">
                 Seating Layout Preview

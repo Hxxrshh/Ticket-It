@@ -1,12 +1,15 @@
 import type { Pool as PgPool } from 'pg';
 import { isPgErrorCode, withTransaction } from '../db/pool.js';
 import {
-  toVenueDto,
+  type SectionGeometryConfig,
   type VenueEntity,
+  type VenueLayoutConfig,
   type VenueLayoutDto,
   type VenueSeatEntity,
   type VenueSectionEntity,
   type VenueSectionWithSeatsDto,
+  type VenueType,
+  toVenueDto,
 } from '../domain/entities.js';
 import { ConflictError, NotFoundError } from '../domain/errors.js';
 import type {
@@ -25,6 +28,8 @@ interface VenueRow {
   state: string;
   country: string;
   timezone: string;
+  venue_type?: VenueType;
+  layout_config?: VenueLayoutConfig;
   created_at: Date;
   updated_at: Date;
 }
@@ -35,6 +40,11 @@ interface SectionRow {
   name: string;
   description: string;
   sort_order: number;
+  stand_name?: string;
+  tier?: string;
+  category?: string;
+  color_hex?: string;
+  geometry_config?: SectionGeometryConfig;
 }
 
 interface SeatRow {
@@ -58,6 +68,8 @@ export function mapVenueRow(row: VenueRow): VenueEntity {
     state: row.state,
     country: row.country,
     timezone: row.timezone,
+    venueType: row.venue_type ?? 'standard',
+    layoutConfig: row.layout_config ?? {},
     createdAt: new Date(row.created_at),
     updatedAt: new Date(row.updated_at),
   };
@@ -70,6 +82,11 @@ function mapSectionRow(row: SectionRow): VenueSectionEntity {
     name: row.name,
     description: row.description,
     sortOrder: Number(row.sort_order),
+    standName: row.stand_name ?? '',
+    tier: row.tier ?? 'main',
+    category: row.category ?? 'standard',
+    colorHex: row.color_hex ?? '#3B82F6',
+    geometryConfig: row.geometry_config ?? {},
   };
 }
 
@@ -87,15 +104,15 @@ function mapSeatRow(row: SeatRow): VenueSeatEntity {
   };
 }
 
-const VENUE_COLUMNS = `id, name, address, city, state, country, timezone, created_at, updated_at`;
+const VENUE_COLUMNS = `id, name, address, city, state, country, timezone, venue_type, layout_config, created_at, updated_at`;
 
 export class PgVenueRepository implements IVenueRepository {
   constructor(private readonly pool: PgPool) {}
 
   async createVenue(input: CreateVenueRecord): Promise<VenueEntity> {
     const res = await this.pool.query<VenueRow>(
-      `INSERT INTO venues (name, address, city, state, country, timezone)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO venues (name, address, city, state, country, timezone, venue_type, layout_config)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
        RETURNING ${VENUE_COLUMNS}`,
       [
         input.name,
@@ -104,6 +121,8 @@ export class PgVenueRepository implements IVenueRepository {
         input.state ?? '',
         input.country ?? '',
         input.timezone ?? 'UTC',
+        input.venueType ?? 'standard',
+        JSON.stringify(input.layoutConfig ?? {}),
       ],
     );
     return mapVenueRow(res.rows[0]);
@@ -139,6 +158,10 @@ export class PgVenueRepository implements IVenueRepository {
     if (input.state !== undefined) push('state', input.state);
     if (input.country !== undefined) push('country', input.country);
     if (input.timezone !== undefined) push('timezone', input.timezone);
+    if (input.venueType !== undefined) push('venue_type', input.venueType);
+    if (input.layoutConfig !== undefined) {
+      push('layout_config', JSON.stringify(input.layoutConfig));
+    }
 
     if (sets.length === 0) {
       const existing = await this.findVenueById(id);
@@ -167,10 +190,22 @@ export class PgVenueRepository implements IVenueRepository {
 
     try {
       const res = await this.pool.query<SectionRow>(
-        `INSERT INTO venue_sections (venue_id, name, description, sort_order)
-         VALUES ($1, $2, $3, $4)
-         RETURNING id, venue_id, name, description, sort_order`,
-        [input.venueId, input.name, input.description ?? '', input.sortOrder ?? 0],
+        `INSERT INTO venue_sections (
+           venue_id, name, description, sort_order, stand_name, tier, category, color_hex, geometry_config
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)
+         RETURNING id, venue_id, name, description, sort_order, stand_name, tier, category, color_hex, geometry_config`,
+        [
+          input.venueId,
+          input.name,
+          input.description ?? '',
+          input.sortOrder ?? 0,
+          input.standName ?? '',
+          input.tier ?? 'main',
+          input.category ?? 'standard',
+          input.colorHex ?? '#3B82F6',
+          JSON.stringify(input.geometryConfig ?? {}),
+        ],
       );
       return mapSectionRow(res.rows[0]);
     } catch (error) {
@@ -266,7 +301,7 @@ export class PgVenueRepository implements IVenueRepository {
     if (!venue) return null;
 
     const sectionsRes = await this.pool.query<SectionRow>(
-      `SELECT id, venue_id, name, description, sort_order
+      `SELECT id, venue_id, name, description, sort_order, stand_name, tier, category, color_hex, geometry_config
        FROM venue_sections
        WHERE venue_id = $1
        ORDER BY sort_order ASC, name ASC`,
@@ -294,7 +329,16 @@ export class PgVenueRepository implements IVenueRepository {
     const sections: VenueSectionWithSeatsDto[] = sectionsRes.rows.map((secRow) => {
       const sec = mapSectionRow(secRow);
       return {
-        ...sec,
+        id: sec.id,
+        venueId: sec.venueId,
+        name: sec.name,
+        description: sec.description,
+        sortOrder: sec.sortOrder,
+        standName: sec.standName ?? '',
+        tier: sec.tier ?? 'main',
+        category: sec.category ?? 'standard',
+        colorHex: sec.colorHex ?? '#3B82F6',
+        geometryConfig: sec.geometryConfig ?? {},
         seats: seatsBySection.get(sec.id) ?? [],
       };
     });

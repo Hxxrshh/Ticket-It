@@ -227,6 +227,267 @@ export async function seedDatabase(
         );
       }
     }
+
+    // Seed Demonstration Stadium Venue + allocate to TKT-SPORT-404
+    const existingStadium = await pool.query<{ id: string }>(
+      `SELECT id FROM venues WHERE name = 'Grand Civic Stadium (Demo)' LIMIT 1`,
+    );
+    let stadiumId = existingStadium.rows[0]?.id;
+    if (!stadiumId) {
+      const stadiumLayout = {
+        viewBoxWidth: 1200,
+        viewBoxHeight: 840,
+        fieldLabel: 'CENTER PITCH',
+        fieldShape: 'oval',
+        gates: [
+          { label: 'Gate A (North)', x: 600, y: 12 },
+          { label: 'Gate B (East)', x: 1185, y: 420 },
+          { label: 'Gate C (South)', x: 600, y: 832 },
+          { label: 'Gate D (West)', x: 15, y: 420 },
+        ],
+        landmarks: [
+          { label: 'Main Scoreboard', x: 600, y: 255 },
+          { label: 'Players Tunnel', x: 600, y: 585 },
+        ],
+      };
+
+      const vRes = await pool.query<{ id: string }>(
+        `INSERT INTO venues (name, address, city, state, country, timezone, venue_type, layout_config)
+         VALUES ('Grand Civic Stadium (Demo)', '100 Championship Blvd', 'Mumbai', 'MH', 'India', 'Asia/Kolkata', 'stadium', $1::jsonb)
+         RETURNING id`,
+        [JSON.stringify(stadiumLayout)],
+      );
+      stadiumId = vRes.rows[0].id;
+
+      const stadiumSections = [
+        {
+          name: 'North Upper',
+          standName: 'North Stand',
+          tier: 'upper',
+          category: 'general',
+          colorHex: '#0EA5E9',
+          sortOrder: 1,
+          geometry: { x: 260, y: 20, width: 680, height: 90, standPosition: 'north' },
+          rows: ['NU1', 'NU2'],
+          cols: 10,
+          price: 999,
+          seatType: 'standard',
+          accessible: false,
+        },
+        {
+          name: 'North Lower',
+          standName: 'North Stand',
+          tier: 'lower',
+          category: 'premium',
+          colorHex: '#2563EB',
+          sortOrder: 2,
+          geometry: { x: 260, y: 120, width: 680, height: 110, standPosition: 'north' },
+          rows: ['NL1', 'NL2'],
+          cols: 10,
+          price: 1799,
+          seatType: 'premium',
+          accessible: false,
+        },
+        {
+          name: 'South VIP Pavilion',
+          standName: 'South Stand',
+          tier: 'vip',
+          category: 'vip',
+          colorHex: '#D97706',
+          sortOrder: 3,
+          geometry: { x: 260, y: 610, width: 440, height: 110, standPosition: 'south' },
+          rows: ['VIP1', 'VIP2'],
+          cols: 8,
+          price: 3499,
+          seatType: 'vip',
+          accessible: false,
+        },
+        {
+          name: 'South Accessible Zone',
+          standName: 'South Stand',
+          tier: 'lower',
+          category: 'accessible',
+          colorHex: '#0D9488',
+          sortOrder: 4,
+          geometry: { x: 720, y: 610, width: 220, height: 110, standPosition: 'south' },
+          rows: ['ACC1', 'ACC2'],
+          cols: 4,
+          price: 1299,
+          seatType: 'accessible',
+          accessible: true,
+        },
+        {
+          name: 'South Upper',
+          standName: 'South Stand',
+          tier: 'upper',
+          category: 'general',
+          colorHex: '#0EA5E9',
+          sortOrder: 5,
+          geometry: { x: 260, y: 730, width: 680, height: 90, standPosition: 'south' },
+          rows: ['SU1', 'SU2'],
+          cols: 10,
+          price: 999,
+          seatType: 'standard',
+          accessible: false,
+        },
+        {
+          name: 'East Stand',
+          standName: 'East Stand',
+          tier: 'lower',
+          category: 'general',
+          colorHex: '#10B981',
+          sortOrder: 6,
+          geometry: { x: 970, y: 240, width: 200, height: 360, standPosition: 'east' },
+          rows: ['E1', 'E2', 'E3', 'E4'],
+          cols: 5,
+          price: 1299,
+          seatType: 'standard',
+          accessible: false,
+        },
+        {
+          name: 'West Stand',
+          standName: 'West Stand',
+          tier: 'lower',
+          category: 'general',
+          colorHex: '#8B5CF6',
+          sortOrder: 7,
+          geometry: { x: 30, y: 240, width: 200, height: 360, standPosition: 'west' },
+          rows: ['W1', 'W2', 'W3', 'W4'],
+          cols: 5,
+          price: 1299,
+          seatType: 'standard',
+          accessible: false,
+        },
+      ];
+
+      for (const spec of stadiumSections) {
+        const sRes = await pool.query<{ id: string }>(
+          `INSERT INTO venue_sections (
+             venue_id, name, description, sort_order, stand_name, tier, category, color_hex, geometry_config
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)
+           RETURNING id`,
+          [
+            stadiumId,
+            spec.name,
+            `${spec.standName} (${spec.tier})`,
+            spec.sortOrder,
+            spec.standName,
+            spec.tier,
+            spec.category,
+            spec.colorHex,
+            JSON.stringify(spec.geometry),
+          ],
+        );
+        const secId = sRes.rows[0].id;
+        for (let rIdx = 0; rIdx < spec.rows.length; rIdx += 1) {
+          const rowLabel = spec.rows[rIdx];
+          for (let col = 1; col <= spec.cols; col += 1) {
+            await pool.query(
+              `INSERT INTO venue_seats (section_id, row_label, seat_number, seat_label, x_position, y_position, seat_type, is_accessible)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+               ON CONFLICT DO NOTHING`,
+              [
+                secId,
+                rowLabel,
+                col,
+                `${rowLabel}-${col}`,
+                (col - 1) * 32,
+                rIdx * 32,
+                spec.seatType,
+                spec.accessible,
+              ],
+            );
+          }
+        }
+      }
+    }
+
+    const sportEv = await pool.query<{ id: string }>(
+      `SELECT id FROM events WHERE event_code = 'TKT-SPORT-404' LIMIT 1`,
+    );
+    if (sportEv.rows[0] && stadiumId) {
+      const sportId = sportEv.rows[0].id;
+      const allocCount = await pool.query<{ count: string }>(
+        `SELECT COUNT(*)::text AS count FROM event_seats WHERE event_id = $1`,
+        [sportId],
+      );
+      if (Number(allocCount.rows[0]?.count ?? 0) === 0) {
+        const stSeats = await pool.query<{
+          id: string;
+          section_name: string;
+          stand_name: string;
+          tier: string;
+          category: string;
+          row_label: string;
+          seat_number: number;
+          seat_label: string;
+          x_position: number;
+          y_position: number;
+          seat_type: string;
+          is_accessible: boolean;
+        }>(
+          `SELECT vs.id, sec.name AS section_name, sec.stand_name, sec.tier, sec.category,
+                  vs.row_label, vs.seat_number, vs.seat_label, vs.x_position, vs.y_position,
+                  vs.seat_type, vs.is_accessible
+           FROM venue_seats vs
+           JOIN venue_sections sec ON sec.id = vs.section_id
+           WHERE sec.venue_id = $1`,
+          [stadiumId],
+        );
+
+        const priceBySection: Record<string, number> = {
+          'South VIP Pavilion': 3499,
+          'North Lower': 1799,
+          'East Stand': 1299,
+          'West Stand': 1299,
+          'South Accessible Zone': 1299,
+          'North Upper': 999,
+          'South Upper': 999,
+        };
+
+        for (const vs of stSeats.rows) {
+          const price = priceBySection[vs.section_name] ?? 999;
+          await pool.query(
+            `INSERT INTO event_seats (
+               event_id, venue_seat_id, section_name_snapshot, row_label_snapshot,
+               seat_number_snapshot, seat_label_snapshot, x_position_snapshot,
+               y_position_snapshot, seat_type_snapshot, is_accessible_snapshot,
+               price, currency, stand_name_snapshot, tier_snapshot, section_category_snapshot
+             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'INR', $12, $13, $14)
+             ON CONFLICT (event_id, venue_seat_id) DO NOTHING`,
+            [
+              sportId,
+              vs.id,
+              vs.section_name,
+              vs.row_label,
+              vs.seat_number,
+              vs.seat_label,
+              vs.x_position,
+              vs.y_position,
+              vs.seat_type,
+              vs.is_accessible,
+              price,
+              vs.stand_name,
+              vs.tier,
+              vs.category,
+            ],
+          );
+        }
+
+        await pool.query(
+          `UPDATE events
+           SET venue_id = $1,
+               venue = 'Grand Civic Stadium (Demo)',
+               description = 'Championship stadium match with 4 directional stands, VIP Pavilion, upper/lower tiers, and accessible seating.',
+               seats_available = $2,
+               ticket_price = 999,
+               currency = 'INR'
+           WHERE id = $3`,
+          [stadiumId, stSeats.rows.length, sportId],
+        );
+      }
+    }
   }
 
   return {

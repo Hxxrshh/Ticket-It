@@ -44,6 +44,25 @@ export interface AuthenticatedUser {
   role: UserRole;
 }
 
+export type VenueType = 'standard' | 'theater' | 'stadium' | 'arena';
+
+export interface VenueLayoutConfig {
+  viewBoxWidth?: number;
+  viewBoxHeight?: number;
+  fieldLabel?: string;
+  fieldShape?: 'oval' | 'rectangle';
+  gates?: Array<{ label: string; x: number; y: number }>;
+  landmarks?: Array<{ label: string; x: number; y: number }>;
+}
+
+export interface SectionGeometryConfig {
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  standPosition?: 'north' | 'south' | 'east' | 'west' | 'center';
+}
+
 export interface VenueEntity {
   id: string;
   name: string;
@@ -52,6 +71,8 @@ export interface VenueEntity {
   state: string;
   country: string;
   timezone: string;
+  venueType?: VenueType;
+  layoutConfig?: VenueLayoutConfig;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -64,6 +85,8 @@ export interface VenueDto {
   state: string;
   country: string;
   timezone: string;
+  venueType: VenueType;
+  layoutConfig: VenueLayoutConfig;
   createdAt: string;
   updatedAt: string;
 }
@@ -74,6 +97,11 @@ export interface VenueSectionEntity {
   name: string;
   description: string;
   sortOrder: number;
+  standName?: string;
+  tier?: string;
+  category?: string;
+  colorHex?: string;
+  geometryConfig?: SectionGeometryConfig;
 }
 
 export interface VenueSeatEntity {
@@ -94,6 +122,11 @@ export interface VenueSectionWithSeatsDto {
   name: string;
   description: string;
   sortOrder: number;
+  standName: string;
+  tier: string;
+  category: string;
+  colorHex: string;
+  geometryConfig: SectionGeometryConfig;
   seats: VenueSeatEntity[];
 }
 
@@ -140,6 +173,11 @@ export interface EventDto {
 
 export interface EventSectionSummaryDto {
   sectionName: string;
+  standName: string;
+  tier: string;
+  category: string;
+  colorHex: string;
+  geometryConfig: SectionGeometryConfig;
   price: number;
   currency: string;
   totalSeats: number;
@@ -160,6 +198,9 @@ export interface EventSeatDto {
   eventId: string;
   venueSeatId: string | null;
   sectionName: string;
+  standName: string;
+  tier: string;
+  sectionCategory: string;
   rowLabel: string;
   seatNumber: number;
   seatLabel: string;
@@ -274,6 +315,8 @@ export function toVenueDto(venue: VenueEntity): VenueDto {
     state: venue.state,
     country: venue.country,
     timezone: venue.timezone,
+    venueType: venue.venueType ?? 'standard',
+    layoutConfig: venue.layoutConfig ?? {},
     createdAt: venue.createdAt.toISOString(),
     updatedAt: venue.updatedAt.toISOString(),
   };

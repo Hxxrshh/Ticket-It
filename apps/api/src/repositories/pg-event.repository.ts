@@ -140,14 +140,39 @@ export class PgEventRepository implements IEventRepository {
     }
 
     let venueDetails = null;
+    const sectionMetaMap = new Map<
+      string,
+      { colorHex: string; geometryConfig: Record<string, unknown>; standName: string; tier: string; category: string }
+    >();
     if (event.venueId) {
       const venueRes = await this.pool.query(
-        `SELECT id, name, address, city, state, country, timezone, created_at, updated_at
+        `SELECT id, name, address, city, state, country, timezone, venue_type, layout_config, created_at, updated_at
          FROM venues WHERE id = $1 LIMIT 1`,
         [event.venueId],
       );
       if (venueRes.rows[0]) {
         venueDetails = toVenueDto(mapVenueRow(venueRes.rows[0]));
+      }
+      const vSecRes = await this.pool.query<{
+        name: string;
+        stand_name: string;
+        tier: string;
+        category: string;
+        color_hex: string;
+        geometry_config: Record<string, unknown>;
+      }>(
+        `SELECT name, stand_name, tier, category, color_hex, geometry_config
+         FROM venue_sections WHERE venue_id = $1`,
+        [event.venueId],
+      );
+      for (const sec of vSecRes.rows) {
+        sectionMetaMap.set(sec.name, {
+          standName: sec.stand_name ?? '',
+          tier: sec.tier ?? 'main',
+          category: sec.category ?? 'standard',
+          colorHex: sec.color_hex ?? '#3B82F6',
+          geometryConfig: sec.geometry_config ?? {},
+        });
       }
     }
 
@@ -157,9 +182,15 @@ export class PgEventRepository implements IEventRepository {
     for (const s of seats) {
       const existing = sectionMap.get(s.sectionName);
       const isAvail = s.status === 'available' ? 1 : 0;
+      const meta = sectionMetaMap.get(s.sectionName);
       if (!existing) {
         sectionMap.set(s.sectionName, {
           sectionName: s.sectionName,
+          standName: s.standName || meta?.standName || '',
+          tier: s.tier || meta?.tier || 'main',
+          category: s.sectionCategory || meta?.category || 'standard',
+          colorHex: meta?.colorHex ?? '#3B82F6',
+          geometryConfig: (meta?.geometryConfig ?? {}) as EventSectionSummaryDto['geometryConfig'],
           price: s.price,
           currency: s.currency,
           totalSeats: 1,
@@ -478,6 +509,9 @@ export class PgEventRepository implements IEventRepository {
         id: string;
         section_id: string;
         section_name: string;
+        stand_name: string;
+        tier: string;
+        category: string;
         row_label: string;
         seat_number: number;
         seat_label: string;
@@ -486,8 +520,9 @@ export class PgEventRepository implements IEventRepository {
         seat_type: string;
         is_accessible: boolean;
       }>(
-        `SELECT vs.id, vs.section_id, sec.name AS section_name, vs.row_label, vs.seat_number,
-                vs.seat_label, vs.x_position, vs.y_position, vs.seat_type, vs.is_accessible
+        `SELECT vs.id, vs.section_id, sec.name AS section_name, sec.stand_name, sec.tier, sec.category,
+                vs.row_label, vs.seat_number, vs.seat_label, vs.x_position, vs.y_position,
+                vs.seat_type, vs.is_accessible
          FROM venue_seats vs
          JOIN venue_sections sec ON sec.id = vs.section_id
          WHERE sec.venue_id = $1 AND vs.section_id = ANY($2::uuid[])
@@ -526,9 +561,12 @@ export class PgEventRepository implements IEventRepository {
           s.is_accessible,
           sp.price,
           curr,
+          s.stand_name ?? '',
+          s.tier ?? 'main',
+          s.category ?? 'standard',
         );
         placeholders.push(
-          `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7}, $${base + 8}, $${base + 9}, $${base + 10}, $${base + 11}, $${base + 12})`,
+          `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7}, $${base + 8}, $${base + 9}, $${base + 10}, $${base + 11}, $${base + 12}, $${base + 13}, $${base + 14}, $${base + 15})`,
         );
       }
 
@@ -537,7 +575,7 @@ export class PgEventRepository implements IEventRepository {
            event_id, venue_seat_id, section_name_snapshot, row_label_snapshot,
            seat_number_snapshot, seat_label_snapshot, x_position_snapshot,
            y_position_snapshot, seat_type_snapshot, is_accessible_snapshot,
-           price, currency
+           price, currency, stand_name_snapshot, tier_snapshot, section_category_snapshot
          ) VALUES ${placeholders.join(', ')}`,
         values,
       );
@@ -612,6 +650,9 @@ export class PgEventRepository implements IEventRepository {
         event_id: string;
         venue_seat_id: string | null;
         section_name_snapshot: string;
+        stand_name_snapshot: string;
+        tier_snapshot: string;
+        section_category_snapshot: string;
         row_label_snapshot: string;
         seat_number_snapshot: number;
         seat_label_snapshot: string;
@@ -625,7 +666,8 @@ export class PgEventRepository implements IEventRepository {
         held_expires_at: Date | null;
       }>(
         `SELECT es.id, es.event_id, es.venue_seat_id,
-                es.section_name_snapshot, es.row_label_snapshot, es.seat_number_snapshot,
+                es.section_name_snapshot, es.stand_name_snapshot, es.tier_snapshot, es.section_category_snapshot,
+                es.row_label_snapshot, es.seat_number_snapshot,
                 es.seat_label_snapshot, es.x_position_snapshot, es.y_position_snapshot,
                 es.seat_type_snapshot, es.is_accessible_snapshot, es.price, es.currency,
                 sr.status AS reservation_status,
@@ -643,6 +685,9 @@ export class PgEventRepository implements IEventRepository {
         eventId: row.event_id,
         venueSeatId: row.venue_seat_id,
         sectionName: row.section_name_snapshot,
+        standName: row.stand_name_snapshot ?? '',
+        tier: row.tier_snapshot ?? 'main',
+        sectionCategory: row.section_category_snapshot ?? 'standard',
         rowLabel: row.row_label_snapshot,
         seatNumber: Number(row.seat_number_snapshot),
         seatLabel: row.seat_label_snapshot,

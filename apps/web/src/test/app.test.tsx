@@ -12,6 +12,7 @@ import { EventDetailPage } from '../pages/EventDetailPage';
 import { EventsDashboardPage } from '../pages/EventsDashboardPage';
 import { MyBookingsPage } from '../pages/MyBookingsPage';
 import { MyTicketsPage } from '../pages/MyTicketsPage';
+import { StadiumMap } from '../components/stadium/StadiumMap';
 import type { BookingWithEventDto, EventDto, EventSeatDto } from '../types/api';
 
 function seedAuthStorage(role: 'customer' | 'admin' = 'customer') {
@@ -728,5 +729,139 @@ describe('Frontend component tests', () => {
 
     await waitFor(() => expect(screen.getByText(/check-in approved/i)).toBeInTheDocument());
     expect(scanSpy).toHaveBeenCalled();
+  });
+
+  it('renders interactive StadiumMap with stands, field, zoom, tooltip, multi-seat selection, and blocks unavailable seats', () => {
+    const stadiumSeats: EventSeatDto[] = [
+      {
+        id: 'st-1',
+        eventId: baseEvent.id,
+        venueSeatId: 'vs-1',
+        sectionName: 'North Lower',
+        standName: 'North Stand',
+        tier: 'lower',
+        sectionCategory: 'premium',
+        rowLabel: 'NL1',
+        seatNumber: 1,
+        seatLabel: 'NL1-1',
+        xPosition: 0,
+        yPosition: 0,
+        seatType: 'premium',
+        isAccessible: false,
+        price: 1799,
+        currency: 'INR',
+        status: 'available',
+        heldExpiresAt: null,
+      },
+      {
+        id: 'st-2',
+        eventId: baseEvent.id,
+        venueSeatId: 'vs-2',
+        sectionName: 'South VIP Pavilion',
+        standName: 'South Stand',
+        tier: 'vip',
+        sectionCategory: 'vip',
+        rowLabel: 'VIP1',
+        seatNumber: 1,
+        seatLabel: 'VIP1-1',
+        xPosition: 0,
+        yPosition: 0,
+        seatType: 'vip',
+        isAccessible: false,
+        price: 3499,
+        currency: 'INR',
+        status: 'available',
+        heldExpiresAt: null,
+      },
+      {
+        id: 'st-3',
+        eventId: baseEvent.id,
+        venueSeatId: 'vs-3',
+        sectionName: 'South Accessible Zone',
+        standName: 'South Stand',
+        tier: 'lower',
+        sectionCategory: 'accessible',
+        rowLabel: 'ACC1',
+        seatNumber: 1,
+        seatLabel: 'ACC1-1',
+        xPosition: 0,
+        yPosition: 0,
+        seatType: 'accessible',
+        isAccessible: true,
+        price: 1299,
+        currency: 'INR',
+        status: 'held',
+        heldExpiresAt: new Date(Date.now() + 120_000).toISOString(),
+      },
+    ];
+    const onToggle = vi.fn();
+
+    render(
+      <StadiumMap
+        seats={stadiumSeats}
+        sectionsMeta={[
+          {
+            sectionName: 'North Lower',
+            standName: 'North Stand',
+            tier: 'lower',
+            category: 'premium',
+            colorHex: '#2563EB',
+            geometryConfig: { x: 260, y: 120, width: 680, height: 110, standPosition: 'north' },
+            price: 1799,
+            currency: 'INR',
+            totalSeats: 1,
+            availableSeats: 1,
+          },
+          {
+            sectionName: 'South VIP Pavilion',
+            standName: 'South Stand',
+            tier: 'vip',
+            category: 'vip',
+            colorHex: '#D97706',
+            geometryConfig: { x: 260, y: 610, width: 440, height: 110, standPosition: 'south' },
+            price: 3499,
+            currency: 'INR',
+            totalSeats: 1,
+            availableSeats: 1,
+          },
+          {
+            sectionName: 'South Accessible Zone',
+            standName: 'South Stand',
+            tier: 'lower',
+            category: 'accessible',
+            colorHex: '#0D9488',
+            geometryConfig: { x: 720, y: 610, width: 220, height: 110, standPosition: 'south' },
+            price: 1299,
+            currency: 'INR',
+            totalSeats: 1,
+            availableSeats: 0,
+          },
+        ]}
+        layoutConfig={{ fieldLabel: 'CENTER PITCH' }}
+        selectedSeatIds={['st-1', 'st-2']}
+        onToggleSeat={onToggle}
+      />,
+    );
+
+    expect(screen.getByText('CENTER PITCH')).toBeInTheDocument();
+    expect(screen.getByText(/Subtotal:/i)).toHaveTextContent('5,298.00');
+
+    // Zoom in control
+    fireEvent.click(screen.getByRole('button', { name: /zoom in stadium map/i }));
+    expect(screen.getByText(/120%/)).toBeInTheDocument();
+
+    // Hover/focus seat updates SeatDetailsTooltip
+    const vipSeat = screen.getByRole('button', { name: /South VIP Pavilion Row VIP1 Seat 1/i });
+    fireEvent.focus(vipSeat);
+    expect(screen.getByTestId('seat-details-tooltip')).toHaveTextContent(/VIP1-1/);
+
+    // Held seat cannot be selected
+    const heldSeat = screen.getByRole('button', { name: /South Accessible Zone Row ACC1 Seat 1/i });
+    fireEvent.click(heldSeat);
+    expect(onToggle).not.toHaveBeenCalled();
+
+    // Available/selected seat toggles
+    fireEvent.click(vipSeat);
+    expect(onToggle).toHaveBeenCalledWith('st-2');
   });
 });

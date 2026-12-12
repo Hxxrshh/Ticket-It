@@ -17,6 +17,7 @@ import { apiClient, ApiClientError } from '../api/client';
 import { AssignedSeatMap } from '../components/AssignedSeatMap';
 import { BookingModal } from '../components/BookingModal';
 import { EventArtwork } from '../components/EventArtwork';
+import { StadiumMap } from '../components/stadium/StadiumMap';
 import { useAuth } from '../context/AuthContext';
 import { useResource } from '../hooks/useResource';
 import type { BookingDto, BookingHoldResponse, EventSeatDto } from '../types/api';
@@ -77,6 +78,22 @@ export function EventDetailPage({ onNotify }: EventDetailPageProps) {
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  // Poll seat availability every 12s while viewing assigned seating so concurrent holds/bookings reconcile
+  useEffect(() => {
+    if (!data?.detail?.totalAssignedSeats) return;
+    const poll = window.setInterval(() => {
+      if (
+        !holdSubmitting &&
+        !checkoutSubmitting &&
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'visible'
+      ) {
+        void refetch();
+      }
+    }, 12_000);
+    return () => window.clearInterval(poll);
+  }, [data?.detail?.totalAssignedSeats, holdSubmitting, checkoutSubmitting, refetch]);
 
   // Automatically invalidate expired active hold when server expiresAt is reached
   useEffect(() => {
@@ -425,12 +442,24 @@ export function EventDetailPage({ onNotify }: EventDetailPageProps) {
               </p>
             </div>
 
-            <AssignedSeatMap
-              seats={seats}
-              selectedSeatIds={selectedSeatIds}
-              onToggleSeat={handleToggleSeat}
-              disabled={Boolean(activeHold) || holdSubmitting}
-            />
+            {detail.venueDetails?.venueType === 'stadium' ||
+            detail.sections.some((s) => s.geometryConfig?.x !== undefined) ? (
+              <StadiumMap
+                seats={seats}
+                sectionsMeta={detail.sections}
+                layoutConfig={detail.venueDetails?.layoutConfig}
+                selectedSeatIds={selectedSeatIds}
+                onToggleSeat={handleToggleSeat}
+                disabled={Boolean(activeHold) || holdSubmitting}
+              />
+            ) : (
+              <AssignedSeatMap
+                seats={seats}
+                selectedSeatIds={selectedSeatIds}
+                onToggleSeat={handleToggleSeat}
+                disabled={Boolean(activeHold) || holdSubmitting}
+              />
+            )}
           </div>
 
           {/* Right Sidebar: Hold Review & Server Countdown */}

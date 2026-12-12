@@ -7,6 +7,45 @@ const trimmedString = (field: string, maxLength = 200) =>
     .min(1, `${field} is required`)
     .max(maxLength, `${field} must be at most ${maxLength} characters`);
 
+const layoutConfigSchema = z
+  .object({
+    viewBoxWidth: z.number().int().min(400).max(4000).optional(),
+    viewBoxHeight: z.number().int().min(400).max(4000).optional(),
+    fieldLabel: z.string().trim().max(100).optional(),
+    fieldShape: z.enum(['oval', 'rectangle']).optional(),
+    gates: z
+      .array(
+        z.object({
+          label: z.string().trim().min(1).max(40),
+          x: z.number().min(0).max(4000),
+          y: z.number().min(0).max(4000),
+        }),
+      )
+      .max(20)
+      .optional(),
+    landmarks: z
+      .array(
+        z.object({
+          label: z.string().trim().min(1).max(60),
+          x: z.number().min(0).max(4000),
+          y: z.number().min(0).max(4000),
+        }),
+      )
+      .max(20)
+      .optional(),
+  })
+  .strict();
+
+const sectionGeometrySchema = z
+  .object({
+    x: z.number().min(0).max(4000).optional(),
+    y: z.number().min(0).max(4000).optional(),
+    width: z.number().min(40).max(2000).optional(),
+    height: z.number().min(40).max(2000).optional(),
+    standPosition: z.enum(['north', 'south', 'east', 'west', 'center']).optional(),
+  })
+  .strict();
+
 export const createVenueSchema = z
   .object({
     name: trimmedString('name', 200),
@@ -15,6 +54,8 @@ export const createVenueSchema = z
     state: z.string().trim().max(100).optional(),
     country: z.string().trim().max(100).optional(),
     timezone: z.string().trim().min(1).max(64).optional(),
+    venueType: z.enum(['standard', 'theater', 'stadium', 'arena']).optional(),
+    layoutConfig: layoutConfigSchema.optional(),
   })
   .strict();
 
@@ -30,6 +71,15 @@ export const createSectionSchema = z
     name: trimmedString('name', 100),
     description: z.string().trim().max(300).optional(),
     sortOrder: z.number().int().min(0).max(1000).optional(),
+    standName: z.string().trim().max(100).optional(),
+    tier: z.string().trim().max(60).optional(),
+    category: z.string().trim().max(60).optional(),
+    colorHex: z
+      .string()
+      .trim()
+      .regex(/^#[0-9a-fA-F]{6}$/, 'colorHex must be a 6-digit hex color')
+      .optional(),
+    geometryConfig: sectionGeometrySchema.optional(),
   })
   .strict();
 

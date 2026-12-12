@@ -8,12 +8,15 @@ import type {
   EventLifecycleStatus,
   EventSeatDto,
   PaginationMeta,
+  SectionGeometryConfig,
   User,
   UserRole,
   VenueEntity,
+  VenueLayoutConfig,
   VenueLayoutDto,
   VenueSeatEntity,
   VenueSectionEntity,
+  VenueType,
 } from './entities.js';
 
 export interface IHealthChecker {
@@ -127,6 +130,8 @@ export interface CreateVenueRecord {
   state?: string;
   country?: string;
   timezone?: string;
+  venueType?: VenueType;
+  layoutConfig?: VenueLayoutConfig;
 }
 
 export interface UpdateVenueRecord {
@@ -136,6 +141,8 @@ export interface UpdateVenueRecord {
   state?: string;
   country?: string;
   timezone?: string;
+  venueType?: VenueType;
+  layoutConfig?: VenueLayoutConfig;
 }
 
 export interface CreateSectionRecord {
@@ -143,6 +150,11 @@ export interface CreateSectionRecord {
   name: string;
   description?: string;
   sortOrder?: number;
+  standName?: string;
+  tier?: string;
+  category?: string;
+  colorHex?: string;
+  geometryConfig?: SectionGeometryConfig;
 }
 
 export interface BulkSeatGenerationInput {
