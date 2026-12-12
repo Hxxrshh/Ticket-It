@@ -29,7 +29,6 @@ docs/devops-and-deployment.md
 docker-compose.yml
 docker-compose.*.yml
 infra/
-.github/
 Dockerfile
 Dockerfile.*
 apps/*/Dockerfile
