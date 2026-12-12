@@ -85,4 +85,16 @@ describe('Frontend component tests', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent(/valid email/i);
   });
+
+  it('keeps word boundaries around EventCard seat count in DOM textContent', () => {
+    const { container } = render(
+      <EventCard
+        event={{ ...baseEvent, seatsAvailable: 14 }}
+        nowMs={Date.now()}
+        onBookClick={vi.fn()}
+      />,
+    );
+    const articleText = container.querySelector('article')?.textContent ?? '';
+    expect(articleText).toMatch(/\b14\b/);
+  });
 });
