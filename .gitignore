@@ -5,6 +5,7 @@ node_modules/
 .env
 .env.*
 !.env.example
+!.env.docker.example
 apps/*/.env
 apps/*/.env.*
 !apps/*/.env.example
@@ -24,16 +25,9 @@ test-results/
 blob-report/
 playwright/.cache/
 
-# Local-only DevOps & internal reference files
+# Local-only DevOps & internal reference files (other phases)
 docs/devops-and-deployment.md
-docker-compose.yml
-docker-compose.*.yml
 infra/
-Dockerfile
-Dockerfile.*
-apps/*/Dockerfile
-apps/*/Dockerfile.*
-.dockerignore
 k8s/
 argocd/
 ansible/

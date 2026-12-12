@@ -7,10 +7,14 @@ const { Pool } = pg;
 let sharedPool: PgPool | null = null;
 
 export function createPool(connectionString: string, max = 10): PgPool {
-  return new Pool({
+  const pool = new Pool({
     connectionString,
     max,
   });
+  pool.on('error', (err) => {
+    console.error('Idle PostgreSQL client error (pool will reconnect):', err.message);
+  });
+  return pool;
 }
 
 export function getPool(): PgPool {
