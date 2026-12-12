@@ -46,7 +46,19 @@ export function AdminPage({ onNotify }: AdminPageProps) {
 
   const fetchAllEvents = useCallback(async () => {
     if (!token) return { events: [], pagination: { page: 1, pageSize: 100, total: 0, totalPages: 0 } };
-    return apiClient.searchEvents(token, { page: 1, pageSize: 100 });
+    const first = await apiClient.searchEvents(token, { page: 1, pageSize: 100 });
+    if (first.pagination.totalPages <= 1) {
+      return first;
+    }
+    const restPages = await Promise.all(
+      Array.from({ length: first.pagination.totalPages - 1 }, (_, idx) =>
+        apiClient.searchEvents(token, { page: idx + 2, pageSize: 100 }),
+      ),
+    );
+    return {
+      events: [first.events, ...restPages.map((p) => p.events)].flat(),
+      pagination: first.pagination,
+    };
   }, [token]);
 
   const { data, loading, error, refetch, setData } = useResource(fetchAllEvents, [fetchAllEvents]);
