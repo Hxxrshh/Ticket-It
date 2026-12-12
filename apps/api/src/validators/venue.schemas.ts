@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 const trimmedString = (field: string, maxLength = 200) =>
   z
-    .string({ required_error: `${field} is required` })
+    .string({ error: `${field} is required` })
     .trim()
     .min(1, `${field} is required`)
     .max(maxLength, `${field} must be at most ${maxLength} characters`);

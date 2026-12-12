@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const bookTicketsSchema = z
   .object({
     tickets: z
-      .number({ invalid_type_error: 'tickets must be a number' })
+      .number({ error: 'tickets must be a number' })
       .int('tickets must be a whole number')
       .min(1, 'tickets must be at least 1'),
   })
@@ -17,7 +17,7 @@ export const createHoldSchema = z
       .min(1, 'At least one seat must be selected')
       .max(20, 'Cannot hold more than 20 seats in a single booking'),
     idempotencyKey: z
-      .string({ required_error: 'idempotencyKey is required' })
+      .string({ error: 'idempotencyKey is required' })
       .trim()
       .min(1, 'idempotencyKey is required')
       .max(128, 'idempotencyKey must be at most 128 characters'),

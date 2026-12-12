@@ -12,18 +12,18 @@ const validDateSchema = z.preprocess((val) => {
 
 const nonEmptyTrimmedString = (field: string, maxLength = 200) =>
   z
-    .string({ required_error: `${field} is required` })
+    .string({ error: `${field} is required` })
     .trim()
     .min(1, `${field} is required`)
     .max(maxLength, `${field} must be at most ${maxLength} characters`);
 
 const nonNegativePriceSchema = z
-  .number({ invalid_type_error: 'ticketPrice must be a number' })
+  .number({ error: 'ticketPrice must be a number' })
   .finite('ticketPrice must be finite')
   .min(0, 'ticketPrice cannot be negative');
 
 const nonNegativeIntSchema = z
-  .number({ invalid_type_error: 'seatsAvailable must be a number' })
+  .number({ error: 'seatsAvailable must be a number' })
   .int('seatsAvailable must be a whole number')
   .min(0, 'seatsAvailable cannot be negative');
 
@@ -67,7 +67,7 @@ export const updateEventSchema = z
 export const addSeatsSchema = z
   .object({
     seats: z
-      .number({ invalid_type_error: 'seats must be a number' })
+      .number({ error: 'seats must be a number' })
       .int('seats must be a whole number')
       .min(1, 'seats must be at least 1'),
   })
