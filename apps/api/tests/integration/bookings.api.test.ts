@@ -1,7 +1,9 @@
 import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
+import { getEnv } from '../../src/config/env.js';
 import { closeTestPool, ensureTestSchema, getTestPool, resetTestDb } from '../helpers/test-db.js';
 
 const MISSING_UUID = '00000000-0000-4000-8000-000000000000';
@@ -195,6 +197,73 @@ describe('Bookings API integration (real PostgreSQL)', () => {
       .query({ name: 'Concurrent Show' })
       .set('Authorization', `Bearer ${adminToken}`);
     expect(searchRes.body.events[0].seatsAvailable).toBe(0);
+  });
+
+  it('never confirms more than 10 bookings when 100 users book the final 10 seats simultaneously', async () => {
+    const { pool, app, adminToken } = await setupActors();
+    const env = getEnv();
+
+    const created = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        eventCode: 'BK-STRESS-100',
+        name: 'Final 10 Seats Rush',
+        venue: 'Grand Stadium',
+        category: 'Concert',
+        startsAt: futureIso(6 * 86_400_000),
+        ticketPrice: 75,
+        seatsAvailable: 10,
+      });
+    expect(created.status).toBe(201);
+    const eventId = created.body.event.id as string;
+
+    // Seed 100 distinct customer accounts in PostgreSQL and issue valid JWTs
+    const userValues = Array.from({ length: 100 }, (_, i) => `stress_buyer_${i}@example.com`);
+    const insertedUsers = await pool.query<{ id: string; email: string }>(
+      `INSERT INTO users (email, name, password_hash, role)
+       SELECT email, 'Stress Buyer', '$2b$10$statictesthashplaceholder00000000000000000000000000000', 'customer'
+       FROM UNNEST($1::text[]) AS email
+       RETURNING id, email`,
+      [userValues],
+    );
+    expect(insertedUsers.rows).toHaveLength(100);
+
+    const tokens = insertedUsers.rows.map((u) =>
+      jwt.sign({ sub: u.id, email: u.email, role: 'customer' }, env.JWT_SECRET, {
+        expiresIn: '1h',
+      }),
+    );
+
+    const responses = await Promise.all(
+      tokens.map((token) =>
+        request(app)
+          .post(`/api/events/${eventId}/book`)
+          .set('Authorization', `Bearer ${token}`)
+          .send({ tickets: 1 }),
+      ),
+    );
+
+    const confirmed = responses.filter((r) => r.status === 201);
+    const rejected = responses.filter((r) => r.status === 409);
+
+    expect(confirmed).toHaveLength(10);
+    expect(rejected).toHaveLength(90);
+    for (const r of rejected) {
+      expect(r.body.error.code).toBe('INSUFFICIENT_SEATS');
+    }
+
+    const dbEvent = await pool.query<{ seats_available: number }>(
+      'SELECT seats_available FROM events WHERE id = $1',
+      [eventId],
+    );
+    expect(dbEvent.rows[0].seats_available).toBe(0);
+
+    const dbBookings = await pool.query<{ total: string }>(
+      "SELECT COUNT(*)::text AS total FROM bookings WHERE event_id = $1 AND status = 'confirmed'",
+      [eventId],
+    );
+    expect(Number(dbBookings.rows[0].total)).toBe(10);
   });
 
   it('enforces owner-only, pre-start, idempotent cancellation and atomically restores seats', async () => {
