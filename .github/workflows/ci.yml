@@ -1,0 +1,73 @@
+name: Ticket-It CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'feature/**'
+      - 'fix/**'
+      - 'test/**'
+      - 'docs/**'
+      - 'ci/**'
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  verify:
+    name: Typecheck, Build & Test (PostgreSQL 16)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: event_booking_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d event_booking_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      NODE_ENV: test
+      PORT: 4000
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/event_booking_test?schema=public
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/event_booking_test?schema=public
+      JWT_SECRET: ci-test-jwt-secret-key-at-least-32-characters
+      JWT_EXPIRES_IN: 1d
+      CORS_ORIGIN: http://localhost:5174
+      SEED_ADMIN_EMAIL: admin@example.com
+      SEED_ADMIN_PASSWORD: AdminPass123!
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run database migrations
+        run: npm run db:migrate
+
+      - name: Typecheck API and Web
+        run: npm run typecheck
+
+      - name: Run Backend Unit & PostgreSQL Integration Tests
+        run: npm run test:api
+
+      - name: Run Frontend Component Tests
+        run: npm run test:web
+
+      - name: Build API and Web production bundles
+        run: npm run build
