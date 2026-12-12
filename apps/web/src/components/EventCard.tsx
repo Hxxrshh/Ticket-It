@@ -1,4 +1,5 @@
-import { Calendar, Clock, MapPin, Ticket } from 'lucide-react';
+import { useState } from 'react';
+import { Calendar, ChevronDown, ChevronUp, Clock, MapPin, ShieldCheck, Ticket } from 'lucide-react';
 import type { EventDto } from '../types/api';
 import { formatFullDateTime, formatMoney, getCalendarParts, getCategoryTheme } from '../utils/format';
 import { EventArtwork } from './EventArtwork';
@@ -10,7 +11,19 @@ interface EventCardProps {
   onBookClick: (event: EventDto) => void;
 }
 
+function formatStartsIn(startsAtIso: string, nowMs: number): string {
+  const diffMs = Date.parse(startsAtIso) - nowMs;
+  if (Number.isNaN(diffMs) || diffMs <= 0) return 'Live / Started';
+  const totalMins = Math.floor(diffMs / 60_000);
+  const days = Math.floor(totalMins / (60 * 24));
+  const hours = Math.floor((totalMins % (60 * 24)) / 60);
+  if (days > 0) return `Starts in ${days}d ${hours}h`;
+  const mins = totalMins % 60;
+  return hours > 0 ? `Starts in ${hours}h ${mins}m` : `Starts in ${mins}m`;
+}
+
 export function EventCard({ event, nowMs, index = 0, onBookClick }: EventCardProps) {
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const theme = getCategoryTheme(event.category);
   const cal = getCalendarParts(event.startsAt);
   const isStarted = Date.parse(event.startsAt) <= nowMs;
@@ -128,7 +141,7 @@ export function EventCard({ event, nowMs, index = 0, onBookClick }: EventCardPro
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center justify-between gap-2">
             <div>
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Ticket Price
@@ -138,19 +151,54 @@ export function EventCard({ event, nowMs, index = 0, onBookClick }: EventCardPro
               </div>
             </div>
 
-            <button
-              type="button"
-              disabled={isUnavailable}
-              onClick={() => onBookClick(event)}
-              className={`px-4 py-2 rounded-xl border-2 border-slate-900 font-bold text-sm transition-all ${
-                isUnavailable
-                  ? 'bg-slate-200 text-slate-500 border-slate-300 cursor-not-allowed'
-                  : 'bg-blue-600 text-white shadow-[2px_2px_0px_#0f172a] hover:bg-blue-700 active:translate-y-0.5 cursor-pointer'
-              }`}
-            >
-              {buttonLabel}
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-expanded={detailsOpen}
+                onClick={() => setDetailsOpen((prev) => !prev)}
+                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border-2 border-slate-300 bg-white text-slate-700 text-xs font-bold hover:border-slate-900 hover:text-slate-950 transition-colors cursor-pointer"
+              >
+                <span>{detailsOpen ? 'Hide' : 'Details'}</span>
+                {detailsOpen ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                disabled={isUnavailable}
+                onClick={() => onBookClick(event)}
+                className={`px-4 py-2 rounded-xl border-2 border-slate-900 font-bold text-sm transition-all ${
+                  isUnavailable
+                    ? 'bg-slate-200 text-slate-500 border-slate-300 cursor-not-allowed'
+                    : 'bg-blue-600 text-white shadow-[2px_2px_0px_#0f172a] hover:bg-blue-700 active:translate-y-0.5 cursor-pointer'
+                }`}
+              >
+                {buttonLabel}
+              </button>
+            </div>
           </div>
+
+          {detailsOpen && (
+            <div className="p-3 rounded-xl bg-[#F4F3EF] border border-slate-300 text-xs space-y-1.5 animate-fade-up">
+              <div className="flex items-center justify-between text-slate-700">
+                <span className="font-semibold">Schedule</span>
+                <span className="font-mono-code font-bold text-slate-950">
+                  {formatStartsIn(event.startsAt, nowMs)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-slate-700">
+                <span className="font-semibold">Booking Flow</span>
+                <span>3-Step Interactive Seat Hold</span>
+              </div>
+              <div className="flex items-center gap-1.5 pt-1 text-[11px] font-semibold text-emerald-800">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>Atomic DB Lock prevents overselling under traffic</span>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </article>

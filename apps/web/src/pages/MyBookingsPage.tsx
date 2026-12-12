@@ -1,6 +1,18 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, CheckCircle2, MapPin, Ticket, XCircle } from 'lucide-react';
+import {
+  Calendar,
+  Check,
+  CheckCircle2,
+  Copy,
+  MapPin,
+  QrCode,
+  Search,
+  ShieldCheck,
+  Ticket,
+  X,
+  XCircle,
+} from 'lucide-react';
 import { apiClient, ApiClientError } from '../api/client';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EventArtwork } from '../components/EventArtwork';
@@ -32,6 +44,10 @@ function TicketBarcode({ seed }: { seed: string }) {
 export function MyBookingsPage({ onNotify }: MyBookingsPageProps) {
   const { token } = useAuth();
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [statusFilter, setStatusFilter] = useState<'all' | 'confirmed' | 'cancelled'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [passTarget, setPassTarget] = useState<BookingWithEventDto | null>(null);
+  const [copiedPass, setCopiedPass] = useState(false);
   const [cancelTarget, setCancelTarget] = useState<BookingWithEventDto | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
@@ -50,9 +66,24 @@ export function MyBookingsPage({ onNotify }: MyBookingsPageProps) {
 
   const bookings = data?.bookings ?? [];
   const confirmedCount = bookings.filter((b) => b.status === 'confirmed').length;
+  const cancelledCount = bookings.filter((b) => b.status === 'cancelled').length;
   const totalConfirmedSpend = bookings
     .filter((b) => b.status === 'confirmed')
     .reduce((sum, b) => sum + b.totalPrice, 0);
+
+  const filteredBookings = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return bookings.filter((b) => {
+      if (statusFilter !== 'all' && b.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        b.event.name.toLowerCase().includes(q) ||
+        b.event.eventCode.toLowerCase().includes(q) ||
+        b.event.venue.toLowerCase().includes(q) ||
+        b.id.toLowerCase().includes(q)
+      );
+    });
+  }, [bookings, statusFilter, searchQuery]);
 
   const handleConfirmCancel = async () => {
     if (!token || !cancelTarget) return;
@@ -169,7 +200,60 @@ export function MyBookingsPage({ onNotify }: MyBookingsPageProps) {
           </div>
         ) : (
           <div className="space-y-5">
-            {bookings.map((booking, idx) => {
+            {/* Interactive Filter Tabs + Search Bar */}
+            <div className="bg-white border-2 border-slate-900 rounded-2xl p-3.5 shadow-[4px_4px_0px_#0f172a] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2 flex-wrap">
+                {[
+                  { id: 'all' as const, label: `All (${bookings.length})` },
+                  { id: 'confirmed' as const, label: `Confirmed (${confirmedCount})` },
+                  { id: 'cancelled' as const, label: `Cancelled (${cancelledCount})` },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setStatusFilter(tab.id)}
+                    className={`px-3 py-1.5 rounded-xl border-2 text-xs font-bold cursor-pointer transition-colors ${
+                      statusFilter === tab.id
+                        ? 'bg-slate-950 text-[#FFE600] border-slate-950'
+                        : 'bg-[#FAF9F6] text-slate-700 border-slate-300 hover:border-slate-900'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative sm:w-64">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  aria-label="Filter bookings"
+                  placeholder="Filter by code or title..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-9 pr-3 py-1.5 rounded-xl border-2 border-slate-300 text-xs font-medium focus:outline-none focus:border-slate-900"
+                />
+              </div>
+            </div>
+
+            {filteredBookings.length === 0 ? (
+              <div className="bg-white border-2 border-slate-900 rounded-2xl p-8 text-center">
+                <p className="font-display text-lg font-bold text-slate-900">
+                  No passes match this view
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter('all');
+                    setSearchQuery('');
+                  }}
+                  className="mt-3 px-4 py-1.5 rounded-xl border-2 border-slate-900 bg-[#FFE600] text-xs font-bold cursor-pointer"
+                >
+                  Show all bookings
+                </button>
+              </div>
+            ) : (
+              filteredBookings.map((booking, idx) => {
               const theme = getCategoryTheme(booking.event.category);
               const isConfirmed = booking.status === 'confirmed';
               const isStarted = Date.parse(booking.event.startsAt) <= nowMs;
@@ -266,33 +350,128 @@ export function MyBookingsPage({ onNotify }: MyBookingsPageProps) {
                         REF {booking.id.slice(0, 8).toUpperCase()}
                       </div>
 
-                      <button
-                        type="button"
-                        disabled={!canCancel}
-                        onClick={() => {
-                          setCancelError(null);
-                          setCancelTarget(booking);
-                        }}
-                        className={`w-full py-2 px-3 rounded-xl border-2 font-bold text-sm transition-colors ${
-                          canCancel
-                            ? 'border-slate-900 bg-white text-rose-700 hover:bg-rose-600 hover:text-white cursor-pointer'
-                            : 'border-slate-300 bg-slate-100 text-slate-400 cursor-not-allowed'
-                        }`}
-                      >
-                        {!isConfirmed
-                          ? 'Cancelled'
-                          : isStarted
-                            ? 'Event Started'
-                            : 'Cancel Booking'}
-                      </button>
+                      <div className="flex items-center gap-2">
+                        {isConfirmed && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCopiedPass(false);
+                              setPassTarget(booking);
+                            }}
+                            className="inline-flex items-center justify-center gap-1 py-2 px-3 rounded-xl border-2 border-slate-900 bg-[#FFE600] text-slate-950 font-bold text-xs hover:brightness-95 cursor-pointer shrink-0"
+                          >
+                            <QrCode className="w-3.5 h-3.5" />
+                            <span>View Pass</span>
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={!canCancel}
+                          onClick={() => {
+                            setCancelError(null);
+                            setCancelTarget(booking);
+                          }}
+                          className={`flex-1 py-2 px-3 rounded-xl border-2 font-bold text-sm transition-colors ${
+                            canCancel
+                              ? 'border-slate-900 bg-white text-rose-700 hover:bg-rose-600 hover:text-white cursor-pointer'
+                              : 'border-slate-300 bg-slate-100 text-slate-400 cursor-not-allowed'
+                          }`}
+                        >
+                          {!isConfirmed
+                            ? 'Cancelled'
+                            : isStarted
+                              ? 'Event Started'
+                              : 'Cancel Booking'}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </article>
               );
-            })}
+            }))}
           </div>
         )}
       </main>
+
+      {passTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-xs">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="digital-pass-title"
+            className="w-full max-w-md bg-white border-2 border-slate-900 rounded-2xl overflow-hidden shadow-[8px_8px_0px_#0f172a] animate-modal-pop"
+          >
+            <div className="relative h-24 border-b-2 border-slate-900">
+              <EventArtwork
+                eventCode={passTarget.event.eventCode}
+                category={passTarget.event.category}
+              />
+              <button
+                type="button"
+                aria-label="Close digital pass"
+                onClick={() => setPassTarget(null)}
+                className="absolute top-3 right-3 p-1.5 rounded-lg bg-white border-2 border-slate-900 text-slate-900 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              <div>
+                <span className="font-mono-code text-xs font-bold uppercase text-blue-700">
+                  {passTarget.event.eventCode} • Official E-Ticket Pass
+                </span>
+                <h2 id="digital-pass-title" className="font-display text-2xl font-bold text-slate-950 mt-0.5">
+                  {passTarget.event.name}
+                </h2>
+                <p className="text-sm text-slate-600 mt-1">
+                  {passTarget.event.venue} • {formatFullDateTime(passTarget.event.startsAt)}
+                </p>
+              </div>
+
+              <div className="p-4 rounded-xl bg-[#FAF9F6] border-2 border-dashed border-slate-400 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      Booking Reference
+                    </div>
+                    <div className="font-mono-code text-base font-bold text-slate-950">
+                      REF {passTarget.id.slice(0, 8).toUpperCase()}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard
+                        ?.writeText(passTarget.id.slice(0, 8).toUpperCase())
+                        .catch(() => undefined);
+                      setCopiedPass(true);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-900 bg-white text-xs font-bold hover:bg-slate-100 cursor-pointer"
+                  >
+                    {copiedPass ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                    <span>{copiedPass ? 'Copied!' : 'Copy REF'}</span>
+                  </button>
+                </div>
+                <TicketBarcode seed={passTarget.id} />
+                <div className="flex items-center justify-between text-xs text-slate-600 pt-1 border-t border-slate-200">
+                  <span>
+                    Admits <strong className="text-slate-950">{passTarget.tickets}</strong>
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    Locked {formatMoney(passTarget.totalPrice)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ConfirmDialog
         open={Boolean(cancelTarget)}

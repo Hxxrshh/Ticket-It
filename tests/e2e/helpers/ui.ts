@@ -34,6 +34,15 @@ export async function navigateTo(
   }
 
   await direct.click();
+
+  const urlMap: Record<typeof target, RegExp> = {
+    Events: /\/events/i,
+    'My Bookings': /\/my-bookings/i,
+    Admin: /\/admin/i,
+    Login: /\/login/i,
+    Register: /\/register/i,
+  };
+  await page.waitForURL(urlMap[target], { timeout: 8_000 }).catch(() => undefined);
 }
 
 export async function logoutViaUi(page: Page): Promise<void> {
@@ -124,8 +133,12 @@ export async function getEventCard(page: Page, eventName: string): Promise<Locat
 }
 
 export async function waitForEventCard(page: Page, eventName: string): Promise<Locator> {
-  await expect(page.getByText(eventName).first()).toBeVisible({ timeout: 10_000 });
-  return getEventCard(page, eventName);
+  const semantic = page
+    .locator('article, [role="article"], [role="listitem"], tr')
+    .filter({ hasText: eventName })
+    .first();
+  await expect(semantic).toBeVisible({ timeout: 10_000 });
+  return semantic;
 }
 
 export function getBookButton(eventCard: Locator): Locator {
@@ -169,6 +182,7 @@ export async function searchEventsViaUi(
       .or(page.getByLabel(/search|event name|\bname\b/i))
       .or(page.getByPlaceholder(/search|event/i))
       .first();
+    await nameInput.waitFor({ state: 'visible', timeout: 8_000 }).catch(() => undefined);
     await nameInput.fill(filters.name);
   }
 
@@ -218,6 +232,7 @@ export async function searchEventsViaUi(
   }
 
   const applyBtn = page.getByRole('button', { name: /search|apply|filter/i }).first();
+  await applyBtn.waitFor({ state: 'visible', timeout: 8_000 }).catch(() => undefined);
   if ((await applyBtn.count()) > 0 && (await applyBtn.isVisible().catch(() => false))) {
     await applyBtn.click();
   }
@@ -269,13 +284,35 @@ export async function setBookingTickets(scope: Locator, count: number): Promise<
 }
 
 export async function confirmBooking(scope: Locator): Promise<void> {
+  const continueBtn = scope.getByRole('button', { name: /continue|next/i }).first();
+  if ((await continueBtn.count()) > 0 && (await continueBtn.isVisible().catch(() => false))) {
+    await continueBtn.click();
+  }
   const confirmBtn = scope
     .getByRole('button', { name: /confirm|complete|book now|submit|book\s+\d+|^book$/i })
     .first();
   await confirmBtn.click();
+
+  const doneBtn = scope.getByRole('button', { name: /^done$/i }).first();
+  const alertBox = scope.getByRole('alert').first();
+  await Promise.race([
+    doneBtn.waitFor({ state: 'visible', timeout: 5_000 }).catch(() => undefined),
+    alertBox.waitFor({ state: 'visible', timeout: 5_000 }).catch(() => undefined),
+    scope.waitFor({ state: 'hidden', timeout: 5_000 }).catch(() => undefined),
+  ]);
+  if ((await doneBtn.count()) > 0 && (await doneBtn.isVisible().catch(() => false))) {
+    await doneBtn.click();
+  }
 }
 
 export async function attemptConfirmBooking(scope: Locator): Promise<boolean> {
+  const continueBtn = scope.getByRole('button', { name: /continue|next/i }).first();
+  if ((await continueBtn.count()) > 0 && (await continueBtn.isVisible().catch(() => false))) {
+    if (!(await continueBtn.isEnabled().catch(() => false))) {
+      return false;
+    }
+    await continueBtn.click();
+  }
   const confirmBtn = scope
     .getByRole('button', { name: /confirm|complete|book now|submit|book\s+\d+|^book$/i })
     .first();
@@ -283,6 +320,17 @@ export async function attemptConfirmBooking(scope: Locator): Promise<boolean> {
     return false;
   }
   await confirmBtn.click();
+
+  const doneBtn = scope.getByRole('button', { name: /^done$/i }).first();
+  const alertBox = scope.getByRole('alert').first();
+  await Promise.race([
+    doneBtn.waitFor({ state: 'visible', timeout: 5_000 }).catch(() => undefined),
+    alertBox.waitFor({ state: 'visible', timeout: 5_000 }).catch(() => undefined),
+    scope.waitFor({ state: 'hidden', timeout: 5_000 }).catch(() => undefined),
+  ]);
+  if ((await doneBtn.count()) > 0 && (await doneBtn.isVisible().catch(() => false))) {
+    await doneBtn.click();
+  }
   return true;
 }
 
