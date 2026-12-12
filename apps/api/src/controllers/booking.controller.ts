@@ -1,9 +1,13 @@
 import type { NextFunction, Request, Response } from 'express';
-import { UnauthorizedError } from '../domain/errors.js';
+import { AppError, UnauthorizedError } from '../domain/errors.js';
 import type { BookingService } from '../services/booking.service.js';
+import type { AppMetrics } from '../telemetry/metrics.js';
 
 export class BookingController {
-  constructor(private readonly bookingService: BookingService) {}
+  constructor(
+    private readonly bookingService: BookingService,
+    private readonly metrics?: AppMetrics,
+  ) {}
 
   book = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
@@ -17,8 +21,14 @@ export class BookingController {
         eventId,
         tickets,
       });
+      this.metrics?.recordBookingOutcome('confirmed');
       res.status(201).json(result);
     } catch (error) {
+      if (error instanceof AppError && error.statusCode === 409) {
+        this.metrics?.recordBookingOutcome('conflict');
+      } else {
+        this.metrics?.recordBookingOutcome('error');
+      }
       next(error);
     }
   };
@@ -45,8 +55,14 @@ export class BookingController {
         bookingId,
         userId: req.user.id,
       });
+      this.metrics?.recordCancellationOutcome('cancelled');
       res.status(200).json(result);
     } catch (error) {
+      if (error instanceof AppError && error.statusCode === 409) {
+        this.metrics?.recordCancellationOutcome('conflict');
+      } else {
+        this.metrics?.recordCancellationOutcome('error');
+      }
       next(error);
     }
   };

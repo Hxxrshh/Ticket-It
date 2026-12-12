@@ -43,6 +43,8 @@ const rawEnvSchema = z.object({
     .transform((v) => v.toLowerCase())
     .default('admin@example.com'),
   SEED_ADMIN_PASSWORD: z.string().min(8).default('AdminPass123!'),
+  AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(10).max(10000).default(300),
+  AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(3600000).default(60000),
 });
 
 export interface EnvConfig {
@@ -55,6 +57,8 @@ export interface EnvConfig {
   CORS_ORIGINS: string[];
   SEED_ADMIN_EMAIL: string;
   SEED_ADMIN_PASSWORD: string;
+  AUTH_RATE_LIMIT_MAX: number;
+  AUTH_RATE_LIMIT_WINDOW_MS: number;
 }
 
 export function parseCorsOrigins(raw: string): string[] {
@@ -82,6 +86,8 @@ export function parseEnv(raw: NodeJS.ProcessEnv): EnvConfig {
     CORS_ORIGINS: corsOrigins,
     SEED_ADMIN_EMAIL: parsed.SEED_ADMIN_EMAIL,
     SEED_ADMIN_PASSWORD: parsed.SEED_ADMIN_PASSWORD,
+    AUTH_RATE_LIMIT_MAX: parsed.AUTH_RATE_LIMIT_MAX,
+    AUTH_RATE_LIMIT_WINDOW_MS: parsed.AUTH_RATE_LIMIT_WINDOW_MS,
   };
 }
 

@@ -17,6 +17,8 @@ import type {
   IUserRepository,
 } from './domain/ports.js';
 import { createAuthenticate } from './middleware/authenticate.js';
+import { createRateLimiter } from './middleware/rate-limiter.js';
+import { createRequestLogger } from './middleware/request-logger.js';
 import { PgBookingRepository } from './repositories/pg-booking.repository.js';
 import { PgEventRepository } from './repositories/pg-event.repository.js';
 import { PgUserRepository } from './repositories/pg-user.repository.js';
@@ -24,6 +26,7 @@ import { AuthService } from './services/auth.service.js';
 import { BookingService } from './services/booking.service.js';
 import { EventService } from './services/event.service.js';
 import { BcryptPasswordHasher, JwtTokenService } from './services/security.adapters.js';
+import { AppMetrics } from './telemetry/metrics.js';
 
 export interface AppContainer {
   pool: PgPool;
@@ -43,6 +46,9 @@ export interface AppContainer {
   eventController: EventController;
   bookingController: BookingController;
   authenticate: RequestHandler;
+  metrics: AppMetrics;
+  requestLogger: RequestHandler;
+  authRateLimiter: RequestHandler;
 }
 
 export interface ContainerOverrides {
@@ -55,6 +61,7 @@ export interface ContainerOverrides {
   bookingRepository?: IBookingRepository;
   passwordHasher?: IPasswordHasher;
   tokenService?: ITokenService;
+  authRateLimitMax?: number;
 }
 
 export function createContainer(overrides: ContainerOverrides = {}): AppContainer {
@@ -78,11 +85,24 @@ export function createContainer(overrides: ContainerOverrides = {}): AppContaine
   const eventService = new EventService(eventRepository, clock);
   const bookingService = new BookingService(bookingRepository, clock);
 
-  const healthController = new HealthController(healthChecker);
+  const metrics = new AppMetrics();
+  const healthController = new HealthController(healthChecker, {
+    metrics,
+    getPoolStats: () => ({
+      totalCount: pool.totalCount,
+      idleCount: pool.idleCount,
+      waitingCount: pool.waitingCount,
+    }),
+  });
   const authController = new AuthController(authService);
   const eventController = new EventController(eventService);
-  const bookingController = new BookingController(bookingService);
+  const bookingController = new BookingController(bookingService, metrics);
   const authenticate = createAuthenticate(tokenService);
+  const requestLogger = createRequestLogger({ metrics });
+  const authRateLimiter = createRateLimiter({
+    windowMs: env.AUTH_RATE_LIMIT_WINDOW_MS,
+    maxRequests: overrides.authRateLimitMax ?? env.AUTH_RATE_LIMIT_MAX,
+  });
 
   return {
     pool,
@@ -102,5 +122,8 @@ export function createContainer(overrides: ContainerOverrides = {}): AppContaine
     eventController,
     bookingController,
     authenticate,
+    metrics,
+    requestLogger,
+    authRateLimiter,
   };
 }
