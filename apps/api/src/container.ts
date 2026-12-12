@@ -3,10 +3,12 @@ import type jwt from 'jsonwebtoken';
 import type { Pool as PgPool } from 'pg';
 import { getEnv } from './config/env.js';
 import { AuthController } from './controllers/auth.controller.js';
+import { BookingController } from './controllers/booking.controller.js';
 import { EventController } from './controllers/event.controller.js';
 import { HealthController } from './controllers/health.controller.js';
 import { getPool, pingDatabase } from './db/pool.js';
 import type {
+  IBookingRepository,
   IClock,
   IEventRepository,
   IHealthChecker,
@@ -15,9 +17,11 @@ import type {
   IUserRepository,
 } from './domain/ports.js';
 import { createAuthenticate } from './middleware/authenticate.js';
+import { PgBookingRepository } from './repositories/pg-booking.repository.js';
 import { PgEventRepository } from './repositories/pg-event.repository.js';
 import { PgUserRepository } from './repositories/pg-user.repository.js';
 import { AuthService } from './services/auth.service.js';
+import { BookingService } from './services/booking.service.js';
 import { EventService } from './services/event.service.js';
 import { BcryptPasswordHasher, JwtTokenService } from './services/security.adapters.js';
 
@@ -28,13 +32,16 @@ export interface AppContainer {
   healthChecker: IHealthChecker;
   userRepository: IUserRepository;
   eventRepository: IEventRepository;
+  bookingRepository: IBookingRepository;
   passwordHasher: IPasswordHasher;
   tokenService: ITokenService;
   authService: AuthService;
   eventService: EventService;
+  bookingService: BookingService;
   healthController: HealthController;
   authController: AuthController;
   eventController: EventController;
+  bookingController: BookingController;
   authenticate: RequestHandler;
 }
 
@@ -45,6 +52,7 @@ export interface ContainerOverrides {
   healthChecker?: IHealthChecker;
   userRepository?: IUserRepository;
   eventRepository?: IEventRepository;
+  bookingRepository?: IBookingRepository;
   passwordHasher?: IPasswordHasher;
   tokenService?: ITokenService;
 }
@@ -60,6 +68,7 @@ export function createContainer(overrides: ContainerOverrides = {}): AppContaine
 
   const userRepository = overrides.userRepository ?? new PgUserRepository(pool);
   const eventRepository = overrides.eventRepository ?? new PgEventRepository(pool);
+  const bookingRepository = overrides.bookingRepository ?? new PgBookingRepository(pool);
   const passwordHasher = overrides.passwordHasher ?? new BcryptPasswordHasher(10);
   const tokenService =
     overrides.tokenService ??
@@ -67,10 +76,12 @@ export function createContainer(overrides: ContainerOverrides = {}): AppContaine
 
   const authService = new AuthService(userRepository, passwordHasher, tokenService);
   const eventService = new EventService(eventRepository, clock);
+  const bookingService = new BookingService(bookingRepository, clock);
 
   const healthController = new HealthController(healthChecker);
   const authController = new AuthController(authService);
   const eventController = new EventController(eventService);
+  const bookingController = new BookingController(bookingService);
   const authenticate = createAuthenticate(tokenService);
 
   return {
@@ -80,13 +91,16 @@ export function createContainer(overrides: ContainerOverrides = {}): AppContaine
     healthChecker,
     userRepository,
     eventRepository,
+    bookingRepository,
     passwordHasher,
     tokenService,
     authService,
     eventService,
+    bookingService,
     healthController,
     authController,
     eventController,
+    bookingController,
     authenticate,
   };
 }

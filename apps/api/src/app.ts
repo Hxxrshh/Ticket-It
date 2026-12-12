@@ -40,6 +40,7 @@ export function createApp(overrides: ContainerOverrides = {}): Express {
     createApiRouter({
       authController: container.authController,
       eventController: container.eventController,
+      bookingController: container.bookingController,
       authenticate: container.authenticate,
     }),
   );
