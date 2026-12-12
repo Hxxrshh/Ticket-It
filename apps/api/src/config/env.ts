@@ -45,6 +45,22 @@ const rawEnvSchema = z.object({
   SEED_ADMIN_PASSWORD: z.string().min(8).default('AdminPass123!'),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(10).max(10000).default(300),
   AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(3600000).default(60000),
+  RAZORPAY_KEY_ID: z.string().trim().min(1).optional(),
+  RAZORPAY_KEY_SECRET: z.string().trim().min(1).optional(),
+  RAZORPAY_WEBHOOK_SECRET: z.string().trim().min(1).optional(),
+  QR_SECRET: z.string().min(16).optional(),
+  SMTP_HOST: z.string().trim().min(1).optional(),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  SMTP_SECURE: z
+    .enum(['true', 'false', '1', '0'])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === 'true' || v === '1')),
+  SMTP_USER: z.string().trim().min(1).optional(),
+  SMTP_PASS: z.string().min(1).optional(),
+  SMTP_FROM: z.string().trim().min(1).optional(),
+  EMAIL_FROM_NAME: z.string().trim().min(1).default('Ticket-It'),
+  EMAIL_FROM_ADDRESS: z.string().trim().email().default('noreply@ticket-it.local'),
+  APP_BASE_URL: z.string().trim().url().default('http://localhost:5174'),
 });
 
 export interface EnvConfig {
@@ -59,6 +75,19 @@ export interface EnvConfig {
   SEED_ADMIN_PASSWORD: string;
   AUTH_RATE_LIMIT_MAX: number;
   AUTH_RATE_LIMIT_WINDOW_MS: number;
+  RAZORPAY_KEY_ID?: string;
+  RAZORPAY_KEY_SECRET?: string;
+  RAZORPAY_WEBHOOK_SECRET?: string;
+  QR_SECRET?: string;
+  SMTP_HOST?: string;
+  SMTP_PORT: number;
+  SMTP_SECURE: boolean;
+  SMTP_USER?: string;
+  SMTP_PASS?: string;
+  SMTP_FROM: string;
+  EMAIL_FROM_NAME: string;
+  EMAIL_FROM_ADDRESS: string;
+  APP_BASE_URL: string;
 }
 
 export function parseCorsOrigins(raw: string): string[] {
@@ -88,6 +117,20 @@ export function parseEnv(raw: NodeJS.ProcessEnv): EnvConfig {
     SEED_ADMIN_PASSWORD: parsed.SEED_ADMIN_PASSWORD,
     AUTH_RATE_LIMIT_MAX: parsed.AUTH_RATE_LIMIT_MAX,
     AUTH_RATE_LIMIT_WINDOW_MS: parsed.AUTH_RATE_LIMIT_WINDOW_MS,
+    RAZORPAY_KEY_ID: parsed.RAZORPAY_KEY_ID,
+    RAZORPAY_KEY_SECRET: parsed.RAZORPAY_KEY_SECRET,
+    RAZORPAY_WEBHOOK_SECRET: parsed.RAZORPAY_WEBHOOK_SECRET,
+    QR_SECRET: parsed.QR_SECRET,
+    SMTP_HOST: parsed.SMTP_HOST,
+    SMTP_PORT: parsed.SMTP_PORT,
+    SMTP_SECURE: parsed.SMTP_SECURE ?? parsed.SMTP_PORT === 465,
+    SMTP_USER: parsed.SMTP_USER,
+    SMTP_PASS: parsed.SMTP_PASS,
+    SMTP_FROM:
+      parsed.SMTP_FROM ?? `${parsed.EMAIL_FROM_NAME} <${parsed.EMAIL_FROM_ADDRESS}>`,
+    EMAIL_FROM_NAME: parsed.EMAIL_FROM_NAME,
+    EMAIL_FROM_ADDRESS: parsed.EMAIL_FROM_ADDRESS,
+    APP_BASE_URL: parsed.APP_BASE_URL.replace(/\/+$/, ''),
   };
 }
 

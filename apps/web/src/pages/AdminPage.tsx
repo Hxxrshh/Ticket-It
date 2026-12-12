@@ -1,16 +1,20 @@
 import { useCallback, useMemo, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
-import { Edit3, Plus, Search, ShieldCheck, Trash2, Users, X } from 'lucide-react';
+import { Building2, Edit3, Grid3X3, Mail, Plus, QrCode, Search, ShieldCheck, Trash2, Users, X } from 'lucide-react';
 import { apiClient, ApiClientError } from '../api/client';
+import { AdminCheckInPanel } from '../components/AdminCheckInPanel';
+import { AdminEmailJobsPanel } from '../components/AdminEmailJobsPanel';
+import { AllocateSeatsModal } from '../components/AllocateSeatsModal';
 import { AnalyticsStrip } from '../components/AnalyticsStrip';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { VenueManagerPanel } from '../components/VenueManagerPanel';
 import { useAuth } from '../context/AuthContext';
 import { useResource } from '../hooks/useResource';
-import type { EventDto } from '../types/api';
+import type { EventDto, EventLifecycleStatus } from '../types/api';
 import {
   QUICK_CATEGORIES,
+  formatCurrency,
   formatFullDateTime,
-  formatMoney,
   toDateTimeLocalValue,
 } from '../utils/format';
 
@@ -23,6 +27,8 @@ interface EventFormState {
   name: string;
   venue: string;
   category: string;
+  description: string;
+  status: EventLifecycleStatus;
   startsAt: string;
   ticketPrice: string;
   seatsAvailable: string;
@@ -35,6 +41,8 @@ function createDefaultForm(): EventFormState {
     name: '',
     venue: '',
     category: 'Music',
+    description: '',
+    status: 'published',
     startsAt: toDateTimeLocalValue(defaultStart.toISOString()),
     ticketPrice: '49.00',
     seatsAvailable: '50',
@@ -43,16 +51,22 @@ function createDefaultForm(): EventFormState {
 
 export function AdminPage({ onNotify }: AdminPageProps) {
   const { token, isAdmin } = useAuth();
+  const [activeTab, setActiveTab] = useState<'events' | 'venues' | 'checkin' | 'emails'>('events');
+  const [allocateTarget, setAllocateTarget] = useState<EventDto | null>(null);
 
   const fetchAllEvents = useCallback(async () => {
     if (!token) return { events: [], pagination: { page: 1, pageSize: 100, total: 0, totalPages: 0 } };
-    const first = await apiClient.searchEvents(token, { page: 1, pageSize: 100 });
+    const first = await apiClient.searchEvents(token, {
+      page: 1,
+      pageSize: 100,
+      includeAll: true,
+    });
     if (first.pagination.totalPages <= 1) {
       return first;
     }
     const restPages = await Promise.all(
       Array.from({ length: first.pagination.totalPages - 1 }, (_, idx) =>
-        apiClient.searchEvents(token, { page: idx + 2, pageSize: 100 }),
+        apiClient.searchEvents(token, { page: idx + 2, pageSize: 100, includeAll: true }),
       ),
     );
     return {
@@ -139,6 +153,8 @@ export function AdminPage({ onNotify }: AdminPageProps) {
       name: ev.name,
       venue: ev.venue,
       category: ev.category,
+      description: ev.description ?? '',
+      status: ev.status ?? 'published',
       startsAt: toDateTimeLocalValue(ev.startsAt),
       ticketPrice: String(ev.ticketPrice),
       seatsAvailable: String(ev.seatsAvailable),
@@ -178,6 +194,8 @@ export function AdminPage({ onNotify }: AdminPageProps) {
       name: form.name.trim(),
       venue: form.venue.trim(),
       category: form.category.trim(),
+      description: form.description.trim(),
+      status: form.status,
       startsAt: parsedDate.toISOString(),
       ticketPrice: price,
       seatsAvailable: seats,
@@ -191,6 +209,12 @@ export function AdminPage({ onNotify }: AdminPageProps) {
         if (payload.name !== editingEvent.name) updatePayload.name = payload.name;
         if (payload.venue !== editingEvent.venue) updatePayload.venue = payload.venue;
         if (payload.category !== editingEvent.category) updatePayload.category = payload.category;
+        if (payload.description !== (editingEvent.description ?? '')) {
+          updatePayload.description = payload.description;
+        }
+        if (payload.status !== (editingEvent.status ?? 'published')) {
+          updatePayload.status = payload.status;
+        }
         if (form.startsAt !== toDateTimeLocalValue(editingEvent.startsAt)) {
           updatePayload.startsAt = payload.startsAt;
         }
@@ -333,6 +357,65 @@ export function AdminPage({ onNotify }: AdminPageProps) {
       </section>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-8">
+        <div className="flex items-center gap-2 mb-6 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setActiveTab('events')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl border-2 text-sm font-bold cursor-pointer transition-colors ${
+              activeTab === 'events'
+                ? 'bg-slate-950 text-[#FFE600] border-slate-950 shadow-[3px_3px_0px_#0f172a]'
+                : 'bg-white text-slate-800 border-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <Grid3X3 className="w-4 h-4" />
+            <span>Events &amp; Seat Allocation</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('venues')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl border-2 text-sm font-bold cursor-pointer transition-colors ${
+              activeTab === 'venues'
+                ? 'bg-slate-950 text-[#FFE600] border-slate-950 shadow-[3px_3px_0px_#0f172a]'
+                : 'bg-white text-slate-800 border-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <Building2 className="w-4 h-4" />
+            <span>Venues &amp; Seat Maps</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('checkin')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl border-2 text-sm font-bold cursor-pointer transition-colors ${
+              activeTab === 'checkin'
+                ? 'bg-slate-950 text-[#FFE600] border-slate-950 shadow-[3px_3px_0px_#0f172a]'
+                : 'bg-white text-slate-800 border-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <QrCode className="w-4 h-4" />
+            <span>QR Check-In</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('emails')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl border-2 text-sm font-bold cursor-pointer transition-colors ${
+              activeTab === 'emails'
+                ? 'bg-slate-950 text-[#FFE600] border-slate-950 shadow-[3px_3px_0px_#0f172a]'
+                : 'bg-white text-slate-800 border-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <Mail className="w-4 h-4" />
+            <span>Email Delivery</span>
+          </button>
+        </div>
+
+        {activeTab === 'venues' && token ? (
+          <VenueManagerPanel token={token} onNotify={onNotify} />
+        ) : activeTab === 'checkin' && token ? (
+          <AdminCheckInPanel token={token} events={events} onNotify={onNotify} />
+        ) : activeTab === 'emails' && token ? (
+          <AdminEmailJobsPanel onNotify={onNotify} />
+        ) : (
+          <>
         <AnalyticsStrip events={events} totalCount={events.length} />
 
         {actionError && (
@@ -475,11 +558,22 @@ export function AdminPage({ onNotify }: AdminPageProps) {
 
                   <p className="text-sm text-slate-600 break-words">
                     {ev.venue} • {formatFullDateTime(ev.startsAt)} •{' '}
-                    <strong className="text-slate-950">{formatMoney(ev.ticketPrice)}</strong>
+                    <strong className="text-slate-950">
+                      {formatCurrency(ev.ticketPrice, ev.currency || 'INR')}
+                    </strong>
                   </p>
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setAllocateTarget(ev)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border-2 border-slate-900 bg-indigo-50 text-indigo-900 text-xs font-bold hover:bg-indigo-100 cursor-pointer"
+                  >
+                    <Grid3X3 className="w-3.5 h-3.5" />
+                    <span>Assign Venue</span>
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => openEditModal(ev)}
@@ -529,7 +623,22 @@ export function AdminPage({ onNotify }: AdminPageProps) {
             )}
           </div>
         )}
+          </>
+        )}
       </main>
+
+      {allocateTarget && token && (
+        <AllocateSeatsModal
+          token={token}
+          event={allocateTarget}
+          onAllocated={(count) => {
+            onNotify('success', `Allocated ${count} venue seats to "${allocateTarget.name}".`);
+            setAllocateTarget(null);
+            void refetch();
+          }}
+          onClose={() => setAllocateTarget(null)}
+        />
+      )}
 
       {/* Create / Edit Event Modal */}
       {formModalOpen && (
@@ -652,7 +761,7 @@ export function AdminPage({ onNotify }: AdminPageProps) {
                     htmlFor="admin-event-price"
                     className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1"
                   >
-                    Ticket Price ($)
+                    Ticket Price ({editingEvent?.currency || 'INR'})
                   </label>
                   <input
                     id="admin-event-price"
@@ -678,6 +787,45 @@ export function AdminPage({ onNotify }: AdminPageProps) {
                     step={1}
                     value={form.seatsAvailable}
                     onChange={(e) => setForm((p) => ({ ...p, seatsAvailable: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl border-2 border-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label
+                    htmlFor="admin-event-status"
+                    className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1"
+                  >
+                    Event Status
+                  </label>
+                  <select
+                    id="admin-event-status"
+                    value={form.status}
+                    onChange={(e) =>
+                      setForm((p) => ({ ...p, status: e.target.value as EventLifecycleStatus }))
+                    }
+                    className="w-full px-3 py-2 rounded-xl border-2 border-slate-900 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  >
+                    <option value="published">Published</option>
+                    <option value="draft">Draft</option>
+                    <option value="cancelled">Cancelled</option>
+                  </select>
+                </div>
+                <div>
+                  <label
+                    htmlFor="admin-event-description"
+                    className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1"
+                  >
+                    Description
+                  </label>
+                  <input
+                    id="admin-event-description"
+                    type="text"
+                    placeholder="Short description..."
+                    value={form.description}
+                    onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
                     className="w-full px-3 py-2 rounded-xl border-2 border-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
                   />
                 </div>

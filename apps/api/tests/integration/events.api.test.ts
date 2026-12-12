@@ -55,8 +55,9 @@ describe('Events API integration (real PostgreSQL)', () => {
   it('enforces authentication (401) and admin-only RBAC (403) across event endpoints', async () => {
     const { app, adminToken, customerToken } = await seedUsersAndTokens();
 
-    expect((await request(app).get('/api/events')).status).toBe(401);
-    expect((await request(app).get('/api/events/search')).status).toBe(401);
+    expect((await request(app).get('/api/events')).status).toBe(200);
+    expect((await request(app).get('/api/events/search')).status).toBe(200);
+    expect((await request(app).post('/api/events').send({})).status).toBe(401);
 
     const payload = {
       eventCode: 'EVT-RBAC-01',

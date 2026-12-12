@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, Lock, Sparkles, Ticket } from 'lucide-react';
 import { ApiClientError } from '../api/client';
+import { Footer } from '../components/Footer';
 import { TicketItLogo } from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 
@@ -12,6 +13,8 @@ interface AuthPageProps {
 export function AuthPage({ mode }: AuthPageProps) {
   const { login, register } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const redirectTarget = (location.state as { from?: string } | null)?.from || '/events';
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -51,7 +54,7 @@ export function AuthPage({ mode }: AuthPageProps) {
       } else {
         await login(trimmedEmail, password);
       }
-      navigate('/events', { replace: true });
+      navigate(redirectTarget, { replace: true });
     } catch (err) {
       if (err instanceof ApiClientError) {
         setError(err.message);
@@ -272,6 +275,7 @@ export function AuthPage({ mode }: AuthPageProps) {
           </div>
         </section>
       </main>
+      <Footer />
     </div>
   );
 }

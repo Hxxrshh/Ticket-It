@@ -1,7 +1,13 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Calendar, ChevronDown, ChevronUp, Clock, MapPin, ShieldCheck, Ticket } from 'lucide-react';
 import type { EventDto } from '../types/api';
-import { formatFullDateTime, formatMoney, getCalendarParts, getCategoryTheme } from '../utils/format';
+import {
+  formatCurrency,
+  formatFullDateTime,
+  getCalendarParts,
+  getCategoryTheme,
+} from '../utils/format';
 import { EventArtwork } from './EventArtwork';
 
 interface EventCardProps {
@@ -100,7 +106,12 @@ export function EventCard({ event, nowMs, index = 0, onBookClick }: EventCardPro
           </div>
 
           <h3 className="font-display text-xl font-bold text-slate-950 leading-snug break-words">
-            {event.name}{' '}
+            <Link
+              to={`/events/${event.id}`}
+              className="hover:text-indigo-700 transition-colors focus:outline-none focus:underline"
+            >
+              {event.name}
+            </Link>
           </h3>
 
           <div className="space-y-1.5 text-sm text-slate-600 min-w-0">
@@ -147,7 +158,9 @@ export function EventCard({ event, nowMs, index = 0, onBookClick }: EventCardPro
                 Ticket Price
               </div>
               <div className="font-display text-xl font-bold text-slate-950">
-                {event.ticketPrice === 0 ? 'Free ($0.00)' : formatMoney(event.ticketPrice)}
+                {event.ticketPrice === 0
+                  ? `Free (${formatCurrency(0, event.currency || 'INR')})`
+                  : formatCurrency(event.ticketPrice, event.currency || 'INR')}
               </div>
             </div>
 
@@ -166,18 +179,39 @@ export function EventCard({ event, nowMs, index = 0, onBookClick }: EventCardPro
                 )}
               </button>
 
-              <button
-                type="button"
-                disabled={isUnavailable}
-                onClick={() => onBookClick(event)}
-                className={`px-4 py-2 rounded-xl border-2 border-slate-900 font-bold text-sm transition-all ${
-                  isUnavailable
-                    ? 'bg-slate-200 text-slate-500 border-slate-300 cursor-not-allowed'
-                    : 'bg-blue-600 text-white shadow-[2px_2px_0px_#0f172a] hover:bg-blue-700 active:translate-y-0.5 cursor-pointer'
-                }`}
-              >
-                {buttonLabel}
-              </button>
+              {event.venueId ? (
+                <Link
+                  to={`/events/${event.id}`}
+                  className={`px-4 py-2 rounded-xl border-2 border-slate-900 font-bold text-sm transition-all ${
+                    isUnavailable
+                      ? 'bg-slate-200 text-slate-500 border-slate-300'
+                      : 'bg-indigo-600 text-white shadow-[2px_2px_0px_#0f172a] hover:bg-indigo-700 active:translate-y-0.5'
+                  }`}
+                >
+                  {isSoldOut ? 'View Seats' : isStarted ? 'Started' : 'Select Seats'}
+                </Link>
+              ) : (
+                <>
+                  <Link
+                    to={`/events/${event.id}`}
+                    className="px-2.5 py-2 rounded-xl border-2 border-slate-900 bg-white text-slate-900 text-xs font-bold hover:bg-slate-100 transition-colors"
+                  >
+                    View
+                  </Link>
+                  <button
+                    type="button"
+                    disabled={isUnavailable}
+                    onClick={() => onBookClick(event)}
+                    className={`px-4 py-2 rounded-xl border-2 border-slate-900 font-bold text-sm transition-all ${
+                      isUnavailable
+                        ? 'bg-slate-200 text-slate-500 border-slate-300 cursor-not-allowed'
+                        : 'bg-blue-600 text-white shadow-[2px_2px_0px_#0f172a] hover:bg-blue-700 active:translate-y-0.5 cursor-pointer'
+                    }`}
+                  >
+                    {buttonLabel}
+                  </button>
+                </>
+              )}
             </div>
           </div>
 

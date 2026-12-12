@@ -33,11 +33,20 @@ export function createApp(overrides: ContainerOverrides = {}): Express {
       exposedHeaders: ['X-Request-Id'],
     }),
   );
-  app.use(express.json({ limit: '1mb' }));
+  app.use(
+    express.json({
+      limit: '1mb',
+      verify: (req, _res, buf) => {
+        (req as express.Request & { rawBody?: string }).rawBody = buf.toString('utf8');
+      },
+    }),
+  );
 
   app.get('/healthz', container.healthController.healthz);
   app.get('/readyz', container.healthController.readyz);
   app.get('/metrics', container.healthController.metrics);
+
+  app.locals.notificationService = container.notificationService;
 
   app.use(
     '/api',
@@ -45,7 +54,12 @@ export function createApp(overrides: ContainerOverrides = {}): Express {
       authController: container.authController,
       eventController: container.eventController,
       bookingController: container.bookingController,
+      paymentController: container.paymentController,
+      ticketController: container.ticketController,
+      venueController: container.venueController,
+      notificationController: container.notificationController,
       authenticate: container.authenticate,
+      optionalAuthenticate: container.optionalAuthenticate,
       authRateLimiter: container.authRateLimiter,
     }),
   );

@@ -1,23 +1,42 @@
 import { useCallback, useState, type ReactNode } from 'react';
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import { Footer } from './components/Footer';
 import { Navbar } from './components/Navbar';
 import { ToastRegion, type ToastMessage } from './components/ToastRegion';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AdminPage } from './pages/AdminPage';
 import { AuthPage } from './pages/AuthPage';
+import { EventDetailPage } from './pages/EventDetailPage';
 import { EventsDashboardPage } from './pages/EventsDashboardPage';
 import { MyBookingsPage } from './pages/MyBookingsPage';
+import { MyTicketsPage } from './pages/MyTicketsPage';
+import { NotificationsPage } from './pages/NotificationsPage';
 
-function ProtectedLayout() {
+function PublicShell({ onNotify }: { onNotify: (type: 'success' | 'error', text: string) => void }) {
+  return (
+    <div className="min-h-screen flex flex-col">
+      <Navbar />
+      <div className="flex-1">
+        <Outlet />
+      </div>
+      <Footer onNotify={onNotify} />
+    </div>
+  );
+}
+
+function ProtectedLayout({ onNotify }: { onNotify: (type: 'success' | 'error', text: string) => void }) {
   const { isAuthenticated } = useAuth();
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }
   return (
-    <>
+    <div className="min-h-screen flex flex-col">
       <Navbar />
-      <Outlet />
-    </>
+      <div className="flex-1">
+        <Outlet />
+      </div>
+      <Footer onNotify={onNotify} />
+    </div>
   );
 }
 
@@ -64,10 +83,16 @@ export function AppRoutes() {
           }
         />
 
-        <Route element={<ProtectedLayout />}>
+        <Route element={<PublicShell onNotify={pushToast} />}>
           <Route path="/" element={<EventsDashboardPage onNotify={pushToast} />} />
           <Route path="/events" element={<EventsDashboardPage onNotify={pushToast} />} />
+          <Route path="/events/:id" element={<EventDetailPage onNotify={pushToast} />} />
+        </Route>
+
+        <Route element={<ProtectedLayout onNotify={pushToast} />}>
           <Route path="/my-bookings" element={<MyBookingsPage onNotify={pushToast} />} />
+          <Route path="/my-tickets" element={<MyTicketsPage onNotify={pushToast} />} />
+          <Route path="/notifications" element={<NotificationsPage onNotify={pushToast} />} />
           <Route path="/admin" element={<AdminPage onNotify={pushToast} />} />
         </Route>
 
