@@ -1,0 +1,109 @@
+import { z } from 'zod';
+
+const validDateSchema = z.preprocess((val) => {
+  if (val instanceof Date) {
+    return val;
+  }
+  if (typeof val === 'string' && val.trim().length > 0) {
+    return new Date(val);
+  }
+  return new Date(NaN);
+}, z.date().refine((d) => !Number.isNaN(d.getTime()), 'Invalid date/time format'));
+
+const nonEmptyTrimmedString = (field: string, maxLength = 200) =>
+  z
+    .string({ required_error: `${field} is required` })
+    .trim()
+    .min(1, `${field} is required`)
+    .max(maxLength, `${field} must be at most ${maxLength} characters`);
+
+const nonNegativePriceSchema = z
+  .number({ invalid_type_error: 'ticketPrice must be a number' })
+  .finite('ticketPrice must be finite')
+  .min(0, 'ticketPrice cannot be negative');
+
+const nonNegativeIntSchema = z
+  .number({ invalid_type_error: 'seatsAvailable must be a number' })
+  .int('seatsAvailable must be a whole number')
+  .min(0, 'seatsAvailable cannot be negative');
+
+export const createEventSchema = z
+  .object({
+    eventCode: nonEmptyTrimmedString('eventCode', 64),
+    name: nonEmptyTrimmedString('name', 200),
+    venue: nonEmptyTrimmedString('venue', 200),
+    category: nonEmptyTrimmedString('category', 100),
+    startsAt: validDateSchema,
+    ticketPrice: nonNegativePriceSchema,
+    seatsAvailable: nonNegativeIntSchema,
+  })
+  .strict();
+
+export const updateEventSchema = z
+  .object({
+    eventCode: nonEmptyTrimmedString('eventCode', 64).optional(),
+    name: nonEmptyTrimmedString('name', 200).optional(),
+    venue: nonEmptyTrimmedString('venue', 200).optional(),
+    category: nonEmptyTrimmedString('category', 100).optional(),
+    startsAt: validDateSchema.optional(),
+    ticketPrice: nonNegativePriceSchema.optional(),
+    seatsAvailable: nonNegativeIntSchema.optional(),
+  })
+  .strict()
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'At least one field must be provided to update an event',
+  });
+
+export const addSeatsSchema = z
+  .object({
+    seats: z
+      .number({ invalid_type_error: 'seats must be a number' })
+      .int('seats must be a whole number')
+      .min(1, 'seats must be at least 1'),
+  })
+  .strict();
+
+const optionalQueryString = z.preprocess((val) => {
+  if (typeof val !== 'string') return undefined;
+  const trimmed = val.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}, z.string().optional());
+
+const optionalQueryDate = z.preprocess((val) => {
+  if (typeof val !== 'string' || val.trim().length === 0) return undefined;
+  return new Date(val.trim());
+}, z.date().refine((d) => !Number.isNaN(d.getTime()), 'Invalid ISO date query parameter').optional());
+
+const optionalQueryPrice = z.preprocess((val) => {
+  if (typeof val !== 'string' || val.trim().length === 0) return undefined;
+  const num = Number(val);
+  return num;
+}, z.number().finite().min(0, 'Price filter cannot be negative').optional());
+
+const paginationFields = {
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(12),
+};
+
+export const eventListQuerySchema = z.object(paginationFields);
+
+export const eventSearchQuerySchema = z
+  .object({
+    name: optionalQueryString,
+    venue: optionalQueryString,
+    category: optionalQueryString,
+    from: optionalQueryDate,
+    to: optionalQueryDate,
+    minPrice: optionalQueryPrice,
+    maxPrice: optionalQueryPrice,
+    ...paginationFields,
+  })
+  .refine((q) => !q.from || !q.to || q.from <= q.to, {
+    message: '"from" date must be earlier than or equal to "to" date',
+  })
+  .refine(
+    (q) => q.minPrice === undefined || q.maxPrice === undefined || q.minPrice <= q.maxPrice,
+    {
+      message: '"minPrice" must be less than or equal to "maxPrice"',
+    },
+  );

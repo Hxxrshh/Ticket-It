@@ -3,37 +3,48 @@ import type jwt from 'jsonwebtoken';
 import type { Pool as PgPool } from 'pg';
 import { getEnv } from './config/env.js';
 import { AuthController } from './controllers/auth.controller.js';
+import { EventController } from './controllers/event.controller.js';
 import { HealthController } from './controllers/health.controller.js';
 import { getPool, pingDatabase } from './db/pool.js';
 import type {
+  IClock,
+  IEventRepository,
   IHealthChecker,
   IPasswordHasher,
   ITokenService,
   IUserRepository,
 } from './domain/ports.js';
 import { createAuthenticate } from './middleware/authenticate.js';
+import { PgEventRepository } from './repositories/pg-event.repository.js';
 import { PgUserRepository } from './repositories/pg-user.repository.js';
 import { AuthService } from './services/auth.service.js';
+import { EventService } from './services/event.service.js';
 import { BcryptPasswordHasher, JwtTokenService } from './services/security.adapters.js';
 
 export interface AppContainer {
   pool: PgPool;
   corsOrigins: string[];
+  clock: IClock;
   healthChecker: IHealthChecker;
   userRepository: IUserRepository;
+  eventRepository: IEventRepository;
   passwordHasher: IPasswordHasher;
   tokenService: ITokenService;
   authService: AuthService;
+  eventService: EventService;
   healthController: HealthController;
   authController: AuthController;
+  eventController: EventController;
   authenticate: RequestHandler;
 }
 
 export interface ContainerOverrides {
   pool?: PgPool;
   corsOrigins?: string[];
+  clock?: IClock;
   healthChecker?: IHealthChecker;
   userRepository?: IUserRepository;
+  eventRepository?: IEventRepository;
   passwordHasher?: IPasswordHasher;
   tokenService?: ITokenService;
 }
@@ -42,31 +53,40 @@ export function createContainer(overrides: ContainerOverrides = {}): AppContaine
   const env = getEnv();
   const pool = overrides.pool ?? getPool();
   const corsOrigins = overrides.corsOrigins ?? env.CORS_ORIGINS;
+  const clock: IClock = overrides.clock ?? { now: () => new Date() };
   const healthChecker: IHealthChecker = overrides.healthChecker ?? {
     isDatabaseReady: () => pingDatabase(pool),
   };
 
   const userRepository = overrides.userRepository ?? new PgUserRepository(pool);
+  const eventRepository = overrides.eventRepository ?? new PgEventRepository(pool);
   const passwordHasher = overrides.passwordHasher ?? new BcryptPasswordHasher(10);
   const tokenService =
     overrides.tokenService ??
     new JwtTokenService(env.JWT_SECRET, env.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn']);
 
   const authService = new AuthService(userRepository, passwordHasher, tokenService);
+  const eventService = new EventService(eventRepository, clock);
+
   const healthController = new HealthController(healthChecker);
   const authController = new AuthController(authService);
+  const eventController = new EventController(eventService);
   const authenticate = createAuthenticate(tokenService);
 
   return {
     pool,
     corsOrigins,
+    clock,
     healthChecker,
     userRepository,
+    eventRepository,
     passwordHasher,
     tokenService,
     authService,
+    eventService,
     healthController,
     authController,
+    eventController,
     authenticate,
   };
 }
