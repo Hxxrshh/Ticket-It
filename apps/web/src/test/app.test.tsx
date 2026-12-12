@@ -58,6 +58,7 @@ describe('Frontend component tests', () => {
       />,
     );
 
+    expect(screen.getByLabelText(/tickets/i).tagName).toBe('INPUT');
     const input = screen.getByRole('spinbutton', { name: /tickets/i });
     fireEvent.change(input, { target: { value: '3' } });
     expect(screen.getByText('$136.50')).toBeInTheDocument();
