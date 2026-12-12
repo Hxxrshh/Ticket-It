@@ -49,12 +49,20 @@ describe('Health and readiness endpoints', () => {
     });
   });
 
-  it('does not expose /metrics in the base application', async () => {
+  it('attaches X-Request-Id header and exposes Prometheus metrics on GET /metrics', async () => {
     const app = createApp({ pool: getTestPool() });
+
+    const healthRes = await request(app).get('/healthz').set('X-Request-Id', 'trace-abc-123');
+    expect(healthRes.status).toBe(200);
+    expect(healthRes.headers['x-request-id']).toBe('trace-abc-123');
 
     const res = await request(app).get('/metrics');
 
-    expect(res.status).toBe(404);
-    expect(res.body.error?.code).toBe('NOT_FOUND');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/text\/plain/);
+    expect(res.headers['x-request-id']).toBeTruthy();
+    expect(res.text).toContain('ticket_it_http_requests_total');
+    expect(res.text).toContain('ticket_it_db_pool_connections');
+    expect(res.text).toContain('ticket_it_process_uptime_seconds');
   });
 });
