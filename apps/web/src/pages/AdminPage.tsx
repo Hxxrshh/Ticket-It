@@ -1,8 +1,9 @@
 import { useCallback, useMemo, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
-import { Building2, Edit3, Grid3X3, Plus, QrCode, Search, ShieldCheck, Trash2, Users, X } from 'lucide-react';
+import { Building2, Edit3, Grid3X3, Mail, Plus, QrCode, Search, ShieldCheck, Trash2, Users, X } from 'lucide-react';
 import { apiClient, ApiClientError } from '../api/client';
 import { AdminCheckInPanel } from '../components/AdminCheckInPanel';
+import { AdminEmailJobsPanel } from '../components/AdminEmailJobsPanel';
 import { AllocateSeatsModal } from '../components/AllocateSeatsModal';
 import { AnalyticsStrip } from '../components/AnalyticsStrip';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -50,7 +51,7 @@ function createDefaultForm(): EventFormState {
 
 export function AdminPage({ onNotify }: AdminPageProps) {
   const { token, isAdmin } = useAuth();
-  const [activeTab, setActiveTab] = useState<'events' | 'venues' | 'checkin'>('events');
+  const [activeTab, setActiveTab] = useState<'events' | 'venues' | 'checkin' | 'emails'>('events');
   const [allocateTarget, setAllocateTarget] = useState<EventDto | null>(null);
 
   const fetchAllEvents = useCallback(async () => {
@@ -393,12 +394,26 @@ export function AdminPage({ onNotify }: AdminPageProps) {
             <QrCode className="w-4 h-4" />
             <span>QR Check-In</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('emails')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl border-2 text-sm font-bold cursor-pointer transition-colors ${
+              activeTab === 'emails'
+                ? 'bg-slate-950 text-[#FFE600] border-slate-950 shadow-[3px_3px_0px_#0f172a]'
+                : 'bg-white text-slate-800 border-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <Mail className="w-4 h-4" />
+            <span>Email Delivery</span>
+          </button>
         </div>
 
         {activeTab === 'venues' && token ? (
           <VenueManagerPanel token={token} onNotify={onNotify} />
         ) : activeTab === 'checkin' && token ? (
           <AdminCheckInPanel token={token} events={events} onNotify={onNotify} />
+        ) : activeTab === 'emails' && token ? (
+          <AdminEmailJobsPanel onNotify={onNotify} />
         ) : (
           <>
         <AnalyticsStrip events={events} totalCount={events.length} />

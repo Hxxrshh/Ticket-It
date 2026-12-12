@@ -3,11 +3,14 @@ import type {
   BookingHoldResponse,
   BookingWithEventDto,
   CreateEventPayload,
+  EmailJobDto,
+  EmailJobStatus,
   EventCheckInSummaryDto,
   EventDetailDto,
   EventDto,
   EventSeatDto,
   EventSearchParams,
+  NotificationDto,
   PaginatedEventsResponse,
   PaginationMeta,
   SafeUser,
@@ -43,7 +46,7 @@ export function setUnauthorizedListener(listener: (() => void) | null): void {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   token?: string | null;
   body?: unknown;
   query?: Record<string, string | number | boolean | undefined>;
@@ -368,5 +371,57 @@ export const apiClient = {
       token,
       body: payload,
     });
+  },
+
+  listNotifications(
+    token: string,
+    params?: { unreadOnly?: boolean; page?: number; pageSize?: number },
+  ): Promise<{
+    notifications: NotificationDto[];
+    unreadCount: number;
+    pagination: PaginationMeta;
+  }> {
+    const query = new URLSearchParams();
+    if (params?.unreadOnly) query.set('unreadOnly', 'true');
+    if (params?.page) query.set('page', String(params.page));
+    if (params?.pageSize) query.set('pageSize', String(params.pageSize));
+    const qs = query.toString();
+    return request(`/notifications${qs ? `?${qs}` : ''}`, { token });
+  },
+
+  getUnreadNotificationCount(token: string): Promise<{ unreadCount: number }> {
+    return request('/notifications/unread-count', { token });
+  },
+
+  markNotificationRead(token: string, id: string): Promise<{ notification: NotificationDto }> {
+    return request(`/notifications/${id}/read`, { method: 'PATCH', token });
+  },
+
+  markAllNotificationsRead(token: string): Promise<{ updatedCount: number }> {
+    return request('/notifications/read-all', { method: 'PATCH', token });
+  },
+
+  deleteNotification(token: string, id: string): Promise<{ deleted: boolean }> {
+    return request(`/notifications/${id}`, { method: 'DELETE', token });
+  },
+
+  listAdminEmailJobs(
+    token: string,
+    params?: { status?: EmailJobStatus; page?: number; pageSize?: number },
+  ): Promise<{
+    jobs: EmailJobDto[];
+    summary: { pending: number; processing: number; sent: number; failed: number };
+    pagination: PaginationMeta;
+  }> {
+    const query = new URLSearchParams();
+    if (params?.status) query.set('status', params.status);
+    if (params?.page) query.set('page', String(params.page));
+    if (params?.pageSize) query.set('pageSize', String(params.pageSize));
+    const qs = query.toString();
+    return request(`/admin/email-jobs${qs ? `?${qs}` : ''}`, { token });
+  },
+
+  retryAdminEmailJob(token: string, id: string): Promise<{ job: EmailJobDto }> {
+    return request(`/admin/email-jobs/${id}/retry`, { method: 'POST', token });
   },
 };

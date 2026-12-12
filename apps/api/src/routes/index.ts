@@ -2,6 +2,7 @@ import { Router, type RequestHandler } from 'express';
 import type { AuthController } from '../controllers/auth.controller.js';
 import type { BookingController } from '../controllers/booking.controller.js';
 import type { EventController } from '../controllers/event.controller.js';
+import type { NotificationController } from '../controllers/notification.controller.js';
 import type { PaymentController } from '../controllers/payment.controller.js';
 import type { TicketController } from '../controllers/ticket.controller.js';
 import type { VenueController } from '../controllers/venue.controller.js';
@@ -9,6 +10,7 @@ import { createAdminRouter } from './admin.routes.js';
 import { createAuthRouter } from './auth.routes.js';
 import { createBookingRouter } from './booking.routes.js';
 import { createEventRouter } from './event.routes.js';
+import { createNotificationRouter } from './notification.routes.js';
 import { createPaymentRouter } from './payment.routes.js';
 import { createTicketRouter } from './ticket.routes.js';
 
@@ -19,6 +21,7 @@ export interface ApiRouterDeps {
   paymentController?: PaymentController;
   ticketController?: TicketController;
   venueController?: VenueController;
+  notificationController?: NotificationController;
   authenticate: RequestHandler;
   optionalAuthenticate?: RequestHandler;
   authRateLimiter?: RequestHandler;
@@ -62,6 +65,15 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
       }),
     );
   }
+  if (deps.notificationController) {
+    router.use(
+      '/notifications',
+      createNotificationRouter({
+        notificationController: deps.notificationController,
+        authenticate: deps.authenticate,
+      }),
+    );
+  }
   if (deps.venueController) {
     router.use(
       '/admin',
@@ -69,6 +81,7 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
         venueController: deps.venueController,
         eventController: deps.eventController,
         ticketController: deps.ticketController,
+        notificationController: deps.notificationController,
         authenticate: deps.authenticate,
       }),
     );

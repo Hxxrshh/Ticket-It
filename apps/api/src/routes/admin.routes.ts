@@ -1,10 +1,12 @@
 import { Router, type RequestHandler } from 'express';
 import type { EventController } from '../controllers/event.controller.js';
+import type { NotificationController } from '../controllers/notification.controller.js';
 import type { TicketController } from '../controllers/ticket.controller.js';
 import type { VenueController } from '../controllers/venue.controller.js';
 import { authorize } from '../middleware/authorize.js';
 import { validate } from '../middleware/validate.js';
 import { uuidParamSchema } from '../validators/common.schemas.js';
+import { listEmailJobsQuerySchema } from '../validators/notification.schemas.js';
 import { scanTicketSchema } from '../validators/ticket.schemas.js';
 import {
   allocateSeatsSchema,
@@ -18,6 +20,7 @@ export function createAdminRouter(deps: {
   venueController: VenueController;
   eventController: EventController;
   ticketController?: TicketController;
+  notificationController?: NotificationController;
   authenticate: RequestHandler;
 }): Router {
   const router = Router();
@@ -63,6 +66,19 @@ export function createAdminRouter(deps: {
       '/events/:id/check-ins',
       validate({ params: uuidParamSchema }),
       deps.ticketController.checkInSummary,
+    );
+  }
+
+  if (deps.notificationController) {
+    router.get(
+      '/email-jobs',
+      validate({ query: listEmailJobsQuerySchema }),
+      deps.notificationController.listEmailJobs,
+    );
+    router.post(
+      '/email-jobs/:id/retry',
+      validate({ params: uuidParamSchema }),
+      deps.notificationController.retryEmailJob,
     );
   }
 

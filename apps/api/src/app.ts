@@ -46,6 +46,8 @@ export function createApp(overrides: ContainerOverrides = {}): Express {
   app.get('/readyz', container.healthController.readyz);
   app.get('/metrics', container.healthController.metrics);
 
+  app.locals.notificationService = container.notificationService;
+
   app.use(
     '/api',
     createApiRouter({
@@ -55,6 +57,7 @@ export function createApp(overrides: ContainerOverrides = {}): Express {
       paymentController: container.paymentController,
       ticketController: container.ticketController,
       venueController: container.venueController,
+      notificationController: container.notificationController,
       authenticate: container.authenticate,
       optionalAuthenticate: container.optionalAuthenticate,
       authRateLimiter: container.authRateLimiter,

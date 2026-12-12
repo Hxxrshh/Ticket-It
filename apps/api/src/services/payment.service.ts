@@ -2,6 +2,7 @@ import { toBookingDto, type BookingDto } from '../domain/entities.js';
 import { ConflictError, UnauthorizedError, ValidationError } from '../domain/errors.js';
 import type { PgPaymentRepository } from '../repositories/pg-payment.repository.js';
 import type { IPaymentGateway } from './razorpay.gateway.js';
+import type { NotificationService } from './notification.service.js';
 import type { TicketService } from './ticket.service.js';
 
 export interface PaymentOrderDto {
@@ -19,6 +20,7 @@ export class PaymentService {
     private readonly paymentRepository: PgPaymentRepository,
     private readonly paymentGateway: IPaymentGateway,
     private readonly ticketService?: TicketService,
+    private readonly notificationService?: NotificationService,
   ) {}
 
   async createOrder(input: {
@@ -106,8 +108,11 @@ export class PaymentService {
 
     if (this.ticketService) {
       await this.ticketService.issueForConfirmedBooking(result.booking.id, {
-        sendEmail: result.outcome === 'confirmed',
+        sendEmail: !this.notificationService && result.outcome === 'confirmed',
       });
+    }
+    if (result.outcome === 'confirmed' && this.notificationService) {
+      await this.notificationService.onBookingConfirmed(result.booking.id);
     }
 
     return {
@@ -139,6 +144,14 @@ export class PaymentService {
       paymentId: input.paymentId,
       reason: input.reason,
     });
+
+    if (this.notificationService) {
+      await this.notificationService.onPaymentFailed({
+        bookingId: result.booking.id,
+        orderId: input.orderId,
+        reason: input.reason,
+      });
+    }
 
     const canRetry =
       result.booking.bookingStatus === 'pending_payment' &&
@@ -194,8 +207,11 @@ export class PaymentService {
       });
       if (result.outcome === 'confirmed' && this.ticketService) {
         await this.ticketService.issueForConfirmedBooking(result.booking.id, {
-          sendEmail: true,
+          sendEmail: !this.notificationService,
         });
+      }
+      if (result.outcome === 'confirmed' && this.notificationService) {
+        await this.notificationService.onBookingConfirmed(result.booking.id);
       }
       return { received: true, event: eventName, outcome: result.outcome };
     }
@@ -205,11 +221,18 @@ export class PaymentService {
         paymentEntity?.error_description ||
         paymentEntity?.error_reason ||
         'Payment failed at gateway';
-      await this.paymentRepository.recordPaymentFailure({
+      const failureRes = await this.paymentRepository.recordPaymentFailure({
         orderId,
         paymentId: paymentId || undefined,
         reason,
       });
+      if (this.notificationService) {
+        await this.notificationService.onPaymentFailed({
+          bookingId: failureRes.booking.id,
+          orderId,
+          reason,
+        });
+      }
       return { received: true, event: eventName, outcome: 'failure_recorded' };
     }
 

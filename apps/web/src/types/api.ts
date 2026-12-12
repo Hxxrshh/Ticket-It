@@ -306,3 +306,44 @@ export interface EventCheckInSummaryDto {
   cancelled: number;
   recentCheckIns: TicketDto[];
 }
+
+export type NotificationType =
+  | 'BOOKING_CONFIRMED'
+  | 'PAYMENT_FAILED'
+  | 'TICKET_GENERATED'
+  | 'BOOKING_CANCELLED'
+  | 'REFUND_PROCESSED'
+  | 'EVENT_REMINDER';
+
+export interface NotificationDto {
+  id: string;
+  userId: string;
+  title: string;
+  message: string;
+  type: NotificationType;
+  relatedBookingId: string | null;
+  isRead: boolean;
+  createdAt: string;
+  readAt: string | null;
+}
+
+export type EmailJobStatus = 'PENDING' | 'PROCESSING' | 'SENT' | 'FAILED';
+
+export interface EmailJobDto {
+  id: string;
+  userId: string | null;
+  bookingId: string | null;
+  recipientEmail: string;
+  emailType: string;
+  subject: string;
+  status: EmailJobStatus;
+  transportMode: 'smtp' | 'local_capture';
+  retryCount: number;
+  maxRetries: number;
+  nextRetryAt: string;
+  lastError: string | null;
+  providerMessageId: string | null;
+  sentAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}

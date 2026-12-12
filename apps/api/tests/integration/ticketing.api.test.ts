@@ -179,6 +179,8 @@ describe('Ticketing, QR Codes, PDF Generation, Check-In & Email (real PostgreSQL
     expect(verifyRes.status).toBe(200);
     expect(verifyRes.body.booking.status).toBe('confirmed');
 
+    await app.locals.notificationService?.processPendingEmailJobs(10);
+
     // Verify email with 2 PDF attachments was sent
     expect(sendTicketsSpy).toHaveBeenCalledTimes(1);
     expect(sendTicketsSpy.mock.calls[0][0].pdfAttachments).toHaveLength(2);
@@ -247,6 +249,7 @@ describe('Ticketing, QR Codes, PDF Generation, Check-In & Email (real PostgreSQL
       .post(`/api/bookings/${bookingId}/cancel`)
       .set('Authorization', `Bearer ${custToken}`);
     expect(cancelRes.status).toBe(200);
+    await app.locals.notificationService?.processPendingEmailJobs(10);
     expect(sendCancelledSpy).toHaveBeenCalledTimes(1);
 
     const cancelledScan = await request(app)

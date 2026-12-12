@@ -6,6 +6,7 @@ import { AuthController } from './controllers/auth.controller.js';
 import { BookingController } from './controllers/booking.controller.js';
 import { EventController } from './controllers/event.controller.js';
 import { HealthController } from './controllers/health.controller.js';
+import { NotificationController } from './controllers/notification.controller.js';
 import { PaymentController } from './controllers/payment.controller.js';
 import { TicketController } from './controllers/ticket.controller.js';
 import { VenueController } from './controllers/venue.controller.js';
@@ -25,6 +26,7 @@ import { createRateLimiter } from './middleware/rate-limiter.js';
 import { createRequestLogger } from './middleware/request-logger.js';
 import { PgBookingRepository } from './repositories/pg-booking.repository.js';
 import { PgEventRepository } from './repositories/pg-event.repository.js';
+import { PgNotificationRepository } from './repositories/pg-notification.repository.js';
 import { PgPaymentRepository } from './repositories/pg-payment.repository.js';
 import { PgTicketRepository } from './repositories/pg-ticket.repository.js';
 import { PgUserRepository } from './repositories/pg-user.repository.js';
@@ -33,6 +35,7 @@ import { AuthService } from './services/auth.service.js';
 import { BookingService } from './services/booking.service.js';
 import { NodemailerEmailService, type IEmailService } from './services/email.service.js';
 import { EventService } from './services/event.service.js';
+import { NotificationService } from './services/notification.service.js';
 import { PaymentService } from './services/payment.service.js';
 import { RazorpayPaymentGateway, type IPaymentGateway } from './services/razorpay.gateway.js';
 import { TicketService } from './services/ticket.service.js';
@@ -60,10 +63,12 @@ export interface AppContainer {
   paymentController: PaymentController;
   ticketController: TicketController;
   venueController: VenueController;
+  notificationController: NotificationController;
   venueRepository: IVenueRepository;
   venueService: VenueService;
   paymentService: PaymentService;
   ticketService: TicketService;
+  notificationService: NotificationService;
   emailService: IEmailService;
   paymentGateway: IPaymentGateway;
   authenticate: RequestHandler;
@@ -114,17 +119,31 @@ export function createContainer(overrides: ContainerOverrides = {}): AppContaine
     new NodemailerEmailService({
       host: env.SMTP_HOST,
       port: env.SMTP_PORT,
+      secure: env.SMTP_SECURE,
       user: env.SMTP_USER,
       pass: env.SMTP_PASS,
       from: env.SMTP_FROM,
+      appBaseUrl: env.APP_BASE_URL,
     });
   const ticketRepository = new PgTicketRepository(pool);
+  const notificationRepository = new PgNotificationRepository(pool);
+  const notificationService = new NotificationService(
+    notificationRepository,
+    emailService,
+    ticketRepository,
+    env.APP_BASE_URL,
+  );
   const ticketService = new TicketService(
     ticketRepository,
     env.QR_SECRET ?? env.JWT_SECRET,
     emailService,
   );
-  const bookingService = new BookingService(bookingRepository, clock, ticketService);
+  const bookingService = new BookingService(
+    bookingRepository,
+    clock,
+    ticketService,
+    notificationService,
+  );
   const venueService = new VenueService(venueRepository);
   const paymentRepository = new PgPaymentRepository(pool);
   const paymentGateway: IPaymentGateway =
@@ -134,7 +153,12 @@ export function createContainer(overrides: ContainerOverrides = {}): AppContaine
       keySecret: env.RAZORPAY_KEY_SECRET,
       webhookSecret: env.RAZORPAY_WEBHOOK_SECRET,
     });
-  const paymentService = new PaymentService(paymentRepository, paymentGateway, ticketService);
+  const paymentService = new PaymentService(
+    paymentRepository,
+    paymentGateway,
+    ticketService,
+    notificationService,
+  );
 
   const metrics = new AppMetrics();
   const healthController = new HealthController(healthChecker, {
@@ -151,6 +175,7 @@ export function createContainer(overrides: ContainerOverrides = {}): AppContaine
   const paymentController = new PaymentController(paymentService);
   const ticketController = new TicketController(ticketService);
   const venueController = new VenueController(venueService);
+  const notificationController = new NotificationController(notificationService);
   const authenticate = createAuthenticate(tokenService);
   const optionalAuthenticate = createOptionalAuthenticate(tokenService);
   const requestLogger = createRequestLogger({ metrics });
@@ -181,8 +206,10 @@ export function createContainer(overrides: ContainerOverrides = {}): AppContaine
     paymentController,
     ticketController,
     venueController,
+    notificationController,
     paymentService,
     ticketService,
+    notificationService,
     emailService,
     paymentGateway,
     authenticate,

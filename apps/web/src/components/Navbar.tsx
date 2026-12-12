@@ -1,6 +1,7 @@
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { LogIn, LogOut, QrCode, ShieldCheck, Ticket, UserPlus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { NotificationBell } from './NotificationBell';
 
 export function TicketItLogo() {
   return (
@@ -71,6 +72,7 @@ export function Navbar() {
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           {user ? (
             <>
+              <NotificationBell />
               <div className="hidden md:flex items-center gap-2 text-xs text-slate-600 bg-slate-100 px-3 py-1.5 rounded-full border border-slate-200">
                 <span className="font-semibold text-slate-900 truncate max-w-[160px]">
                   {user.name || user.email}

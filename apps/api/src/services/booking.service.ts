@@ -9,6 +9,7 @@ import {
 } from '../domain/entities.js';
 import { NotFoundError } from '../domain/errors.js';
 import type { IBookingRepository, IClock } from '../domain/ports.js';
+import type { NotificationService } from './notification.service.js';
 import type { TicketService } from './ticket.service.js';
 
 export class BookingService {
@@ -16,6 +17,7 @@ export class BookingService {
     private readonly bookingRepository: IBookingRepository,
     private readonly clock: IClock = { now: () => new Date() },
     private readonly ticketService?: TicketService,
+    private readonly notificationService?: NotificationService,
   ) {}
 
   async bookTickets(input: {
@@ -30,7 +32,12 @@ export class BookingService {
       now: this.clock.now(),
     });
     if (this.ticketService) {
-      await this.ticketService.issueForConfirmedBooking(booking.id, { sendEmail: true });
+      await this.ticketService.issueForConfirmedBooking(booking.id, {
+        sendEmail: !this.notificationService,
+      });
+    }
+    if (this.notificationService) {
+      await this.notificationService.onBookingConfirmed(booking.id);
     }
     return { booking: toBookingDto(booking) };
   }
@@ -129,7 +136,12 @@ export class BookingService {
       now: this.clock.now(),
     });
     if (this.ticketService) {
-      await this.ticketService.cancelForBooking(booking.id, { sendEmail: true });
+      await this.ticketService.cancelForBooking(booking.id, {
+        sendEmail: !this.notificationService,
+      });
+    }
+    if (this.notificationService) {
+      await this.notificationService.onBookingCancelled({ bookingId: booking.id });
     }
     return { booking: toBookingDto(booking) };
   }
