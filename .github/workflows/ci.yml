@@ -52,10 +52,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Install dependencies (resolve Linux native optional binaries)
+        run: |
+          rm -f package-lock.json
+          npm install --no-package-lock
 
       - name: Run database migrations
         run: npm run db:migrate
