@@ -1,0 +1,43 @@
+# Version control & editor artifacts
+.git
+.github
+.vscode
+.idea
+*.log
+.DS_Store
+Thumbs.db
+
+# Environment & secret files (never bake into images)
+.env
+.env.*
+!.env*.example
+
+# Dependencies & build artifacts (rebuilt inside Docker stages)
+node_modules
+**/node_modules
+dist
+**/dist
+build
+coverage
+**/coverage
+*.tsbuildinfo
+**/*.tsbuildinfo
+
+# Tests, E2E artifacts, documentation & AI transcripts
+tests
+**/tests
+playwright-report
+test-results
+blob-report
+playwright/.cache
+docs
+prompts
+*.md
+!README.md
+
+# Non-container infra directories
+infra
+k8s
+argocd
+ansible
+monitoring
