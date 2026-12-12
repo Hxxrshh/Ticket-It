@@ -110,7 +110,7 @@ export function BookingModal({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  aria-label="Decrease tickets"
+                  aria-label="Decrease"
                   onClick={() => stepBy(-1)}
                   disabled={safeCount <= 1}
                   className="w-9 h-9 rounded-lg border-2 border-slate-900 bg-white flex items-center justify-center hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
@@ -129,7 +129,7 @@ export function BookingModal({
                 />
                 <button
                   type="button"
-                  aria-label="Increase tickets"
+                  aria-label="Increase"
                   onClick={() => stepBy(1)}
                   disabled={safeCount >= event.seatsAvailable}
                   className="w-9 h-9 rounded-lg border-2 border-slate-900 bg-white flex items-center justify-center hover:bg-slate-100 disabled:opacity-40 cursor-pointer"

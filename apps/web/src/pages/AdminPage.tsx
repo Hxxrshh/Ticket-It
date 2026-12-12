@@ -46,7 +46,19 @@ export function AdminPage({ onNotify }: AdminPageProps) {
 
   const fetchAllEvents = useCallback(async () => {
     if (!token) return { events: [], pagination: { page: 1, pageSize: 100, total: 0, totalPages: 0 } };
-    return apiClient.searchEvents(token, { page: 1, pageSize: 100 });
+    const first = await apiClient.searchEvents(token, { page: 1, pageSize: 100 });
+    if (first.pagination.totalPages <= 1) {
+      return first;
+    }
+    const restPages = await Promise.all(
+      Array.from({ length: first.pagination.totalPages - 1 }, (_, idx) =>
+        apiClient.searchEvents(token, { page: idx + 2, pageSize: 100 }),
+      ),
+    );
+    return {
+      events: [first.events, ...restPages.map((p) => p.events)].flat(),
+      pagination: first.pagination,
+    };
   }, [token]);
 
   const { data, loading, error, refetch, setData } = useResource(fetchAllEvents, [fetchAllEvents]);
@@ -64,6 +76,7 @@ export function AdminPage({ onNotify }: AdminPageProps) {
 
   const [deleteTarget, setDeleteTarget] = useState<EventDto | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
   if (!isAdmin) {
@@ -133,7 +146,25 @@ export function AdminPage({ onNotify }: AdminPageProps) {
     setFormSubmitting(true);
     try {
       if (editingEvent) {
-        const res = await apiClient.updateEvent(token, editingEvent.id, payload);
+        const updatePayload: Partial<typeof payload> = {};
+        if (payload.eventCode !== editingEvent.eventCode) updatePayload.eventCode = payload.eventCode;
+        if (payload.name !== editingEvent.name) updatePayload.name = payload.name;
+        if (payload.venue !== editingEvent.venue) updatePayload.venue = payload.venue;
+        if (payload.category !== editingEvent.category) updatePayload.category = payload.category;
+        if (form.startsAt !== toDateTimeLocalValue(editingEvent.startsAt)) {
+          updatePayload.startsAt = payload.startsAt;
+        }
+        if (payload.ticketPrice !== editingEvent.ticketPrice) {
+          updatePayload.ticketPrice = payload.ticketPrice;
+        }
+        if (payload.seatsAvailable !== editingEvent.seatsAvailable) {
+          updatePayload.seatsAvailable = payload.seatsAvailable;
+        }
+        if (Object.keys(updatePayload).length === 0) {
+          updatePayload.name = payload.name;
+        }
+
+        const res = await apiClient.updateEvent(token, editingEvent.id, updatePayload);
         setData((prev) =>
           prev
             ? {
@@ -209,6 +240,7 @@ export function AdminPage({ onNotify }: AdminPageProps) {
     if (!token || !deleteTarget) return;
     setDeleting(true);
     setDeleteError(null);
+    setActionError(null);
     try {
       await apiClient.deleteEvent(token, deleteTarget.id);
       setData((prev) =>
@@ -222,11 +254,10 @@ export function AdminPage({ onNotify }: AdminPageProps) {
       onNotify('success', `Deleted "${deleteTarget.name}".`);
       setDeleteTarget(null);
     } catch (err) {
-      if (err instanceof ApiClientError) {
-        setDeleteError(err.message);
-      } else {
-        setDeleteError('Failed to delete event.');
-      }
+      const msg = err instanceof ApiClientError ? err.message : 'Failed to delete event.';
+      setActionError(msg);
+      onNotify('error', msg);
+      setDeleteTarget(null);
     } finally {
       setDeleting(false);
     }
@@ -263,6 +294,23 @@ export function AdminPage({ onNotify }: AdminPageProps) {
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-8">
         <AnalyticsStrip events={events} totalCount={events.length} />
+
+        {actionError && (
+          <div
+            role="alert"
+            className="mb-6 p-4 rounded-2xl bg-rose-50 border-2 border-rose-400 flex items-center justify-between gap-3"
+          >
+            <span className="text-sm font-semibold text-rose-900">{actionError}</span>
+            <button
+              type="button"
+              onClick={() => setActionError(null)}
+              aria-label="Dismiss error"
+              className="p-1 rounded-lg text-rose-700 hover:bg-rose-100 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
 
         {error && (
           <div
