@@ -46,9 +46,9 @@ describe('Frontend component tests', () => {
     expect(onBook).toHaveBeenCalledWith(baseEvent);
   });
 
-  it('calculates live total in BookingModal and blocks invalid ticket counts', () => {
+  it('walks through the 3-step BookingModal wizard (seats + map -> review -> e-ticket pass)', () => {
     const onConfirm = vi.fn();
-    render(
+    const { rerender } = render(
       <BookingModal
         event={baseEvent}
         submitting={false}
@@ -58,17 +58,60 @@ describe('Frontend component tests', () => {
       />,
     );
 
+    // Step 1: numeric input & interactive visual seat map sync + live total
+    expect(screen.getByText(/step 1 of 3/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/tickets/i).tagName).toBe('INPUT');
     const input = screen.getByRole('spinbutton', { name: /tickets/i });
     fireEvent.change(input, { target: { value: '3' } });
     expect(screen.getByText('$136.50')).toBeInTheDocument();
 
+    // Clicking seat chip B1 updates selection to 4 seats and updates live total
+    const seatB1 = screen.getByRole('button', { name: /seat b1/i });
+    fireEvent.click(seatB1);
+    expect(input).toHaveValue(4);
+    expect(screen.getByText('$182.00')).toBeInTheDocument();
+
+    // Invalid ticket count disables Continue to Review and displays validation alert
+    fireEvent.change(input, { target: { value: '0' } });
+    expect(screen.getByRole('alert')).toHaveTextContent(/at least 1/i);
+    expect(screen.getByRole('button', { name: /continue to review/i })).toBeDisabled();
+
+    // Restore valid count and advance to Step 2
+    fireEvent.change(input, { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: /continue to review/i }));
+
+    // Step 2: Review & Lock Hold
+    expect(screen.getByText(/step 2 of 3/i)).toBeInTheDocument();
+    expect(screen.getByText(/hold expires in/i)).toBeInTheDocument();
+    expect(screen.getByText('$136.50')).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('button', { name: /confirm booking/i }));
     expect(onConfirm).toHaveBeenCalledWith(baseEvent.id, 3);
 
-    fireEvent.change(input, { target: { value: '0' } });
-    expect(screen.getByRole('alert')).toHaveTextContent(/at least 1/i);
-    expect(screen.getByRole('button', { name: /confirm booking/i })).toBeDisabled();
+    // Step 3: Instant E-Ticket Pass when confirmedBooking is received
+    rerender(
+      <BookingModal
+        event={{ ...baseEvent, seatsAvailable: 9 }}
+        submitting={false}
+        apiError={null}
+        confirmedBooking={{
+          id: '99999999-9999-4999-8999-999999999999',
+          eventId: baseEvent.id,
+          userId: '22222222-2222-4222-8222-222222222222',
+          tickets: 3,
+          unitPriceAtBooking: 45.5,
+          totalPrice: 136.5,
+          status: 'confirmed',
+          bookedAt: new Date().toISOString(),
+          cancelledAt: null,
+        }}
+        onConfirm={onConfirm}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/step 3 of 3/i)).toBeInTheDocument();
+    expect(screen.getByText(/booking confirmed/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /done/i })).toBeInTheDocument();
   });
 
   it('validates email and password length on AuthPage register form', () => {
