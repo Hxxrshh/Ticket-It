@@ -1,11 +1,38 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { apiClient } from '../api/client';
 import { BookingModal } from '../components/BookingModal';
 import { EventCard } from '../components/EventCard';
 import { AuthProvider } from '../context/AuthContext';
 import { AuthPage } from '../pages/AuthPage';
-import type { EventDto } from '../types/api';
+import { EventsDashboardPage } from '../pages/EventsDashboardPage';
+import { MyBookingsPage } from '../pages/MyBookingsPage';
+import type { BookingWithEventDto, EventDto } from '../types/api';
+
+function seedAuthStorage() {
+  const payload = btoa(
+    JSON.stringify({
+      sub: 'user-1',
+      email: 'customer@example.com',
+      role: 'customer',
+      exp: Math.floor(Date.now() / 1000) + 3600,
+    }),
+  );
+  window.localStorage.setItem(
+    'ticket_it_auth',
+    JSON.stringify({
+      token: `hdr.${payload}.sig`,
+      user: {
+        id: 'user-1',
+        email: 'customer@example.com',
+        name: 'Test Customer',
+        role: 'customer',
+        createdAt: new Date().toISOString(),
+      },
+    }),
+  );
+}
 
 const baseEvent: EventDto = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -21,6 +48,10 @@ const baseEvent: EventDto = {
 };
 
 describe('Frontend component tests', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    window.localStorage.clear();
+  });
   it('disables Book button when event is sold out or already started', () => {
     const nowMs = Date.now();
     const onBook = vi.fn();
@@ -140,5 +171,137 @@ describe('Frontend component tests', () => {
     );
     const articleText = container.querySelector('article')?.textContent ?? '';
     expect(articleText).toMatch(/\b14\b/);
+  });
+
+  it('toggles EventCard interactive details preview with atomic protection note', () => {
+    render(
+      <EventCard
+        event={{ ...baseEvent, seatsAvailable: 14 }}
+        nowMs={Date.now()}
+        onBookClick={vi.fn()}
+      />,
+    );
+
+    const toggle = screen.getByRole('button', { name: /details/i });
+    expect(screen.queryByText(/atomic db lock/i)).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(screen.getByText(/atomic db lock/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /hide/i }));
+    expect(screen.queryByText(/atomic db lock/i)).not.toBeInTheDocument();
+  });
+
+  it('supports interactive sorting, Only Available filter, and active filter chips on EventsDashboardPage', async () => {
+    seedAuthStorage();
+    const soldOutEvent: EventDto = {
+      ...baseEvent,
+      id: '22222222-2222-4222-8222-222222222222',
+      eventCode: 'TKT-SOLD-02',
+      name: 'Zero Seat Symphony',
+      ticketPrice: 15,
+      seatsAvailable: 0,
+    };
+    vi.spyOn(apiClient, 'listEvents').mockResolvedValue({
+      events: [baseEvent, soldOutEvent],
+      pagination: { page: 1, pageSize: 12, total: 2, totalPages: 1 },
+    });
+    vi.spyOn(apiClient, 'searchEvents').mockResolvedValue({
+      events: [baseEvent],
+      pagination: { page: 1, pageSize: 12, total: 1, totalPages: 1 },
+    });
+
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <EventsDashboardPage onNotify={vi.fn()} />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByText('Synthwave Live')).toBeInTheDocument());
+    expect(screen.getByText('Zero Seat Symphony')).toBeInTheDocument();
+
+    // Sort select exists & Only Available checkbox dynamically hides sold-out event
+    const sortSelect = screen.getByLabelText(/sort events/i);
+    fireEvent.change(sortSelect, { target: { value: 'price-asc' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /only available/i }));
+
+    expect(screen.queryByText('Zero Seat Symphony')).not.toBeInTheDocument();
+    expect(screen.getByText('Synthwave Live')).toBeInTheDocument();
+
+    // Category pill adds a dismissible active filter chip
+    fireEvent.click(screen.getByRole('button', { name: 'Music' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /remove category filter/i })).toBeInTheDocument(),
+    );
+  });
+
+  it('supports interactive status filter tabs, search, and digital pass viewer on MyBookingsPage', async () => {
+    seedAuthStorage();
+    const bookings: BookingWithEventDto[] = [
+      {
+        id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        eventId: baseEvent.id,
+        userId: 'user-1',
+        tickets: 2,
+        unitPriceAtBooking: 45.5,
+        totalPrice: 91,
+        status: 'confirmed',
+        bookedAt: new Date().toISOString(),
+        cancelledAt: null,
+        event: {
+          id: baseEvent.id,
+          eventCode: 'TKT-LIVE-01',
+          name: 'Confirmed Midnight Set',
+          venue: 'Club Volta',
+          category: 'Music',
+          startsAt: baseEvent.startsAt,
+          ticketPrice: 45.5,
+          seatsAvailable: 10,
+        },
+      },
+      {
+        id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        eventId: '33333333-3333-4333-8333-333333333333',
+        userId: 'user-1',
+        tickets: 1,
+        unitPriceAtBooking: 30,
+        totalPrice: 30,
+        status: 'cancelled',
+        bookedAt: new Date().toISOString(),
+        cancelledAt: new Date().toISOString(),
+        event: {
+          id: '33333333-3333-4333-8333-333333333333',
+          eventCode: 'TKT-CANC-02',
+          name: 'Cancelled Comedy Special',
+          venue: 'Humor Hall',
+          category: 'Comedy',
+          startsAt: baseEvent.startsAt,
+          ticketPrice: 30,
+          seatsAvailable: 40,
+        },
+      },
+    ];
+    vi.spyOn(apiClient, 'getMyBookings').mockResolvedValue({ bookings });
+
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <MyBookingsPage onNotify={vi.fn()} />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByText('Confirmed Midnight Set')).toBeInTheDocument());
+    expect(screen.getByText('Cancelled Comedy Special')).toBeInTheDocument();
+
+    // Filter to Cancelled tab
+    fireEvent.click(screen.getByRole('button', { name: /cancelled \(1\)/i }));
+    expect(screen.queryByText('Confirmed Midnight Set')).not.toBeInTheDocument();
+    expect(screen.getByText('Cancelled Comedy Special')).toBeInTheDocument();
+
+    // Switch back to Confirmed and open digital pass modal
+    fireEvent.click(screen.getByRole('button', { name: /confirmed \(1\)/i }));
+    fireEvent.click(screen.getByRole('button', { name: /view pass/i }));
+    expect(screen.getByRole('dialog')).toHaveTextContent(/ref aaaaaaaa/i);
   });
 });
