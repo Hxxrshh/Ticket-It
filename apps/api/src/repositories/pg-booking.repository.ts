@@ -1,4 +1,5 @@
 import type { Pool as PgPool } from 'pg';
+import { withTransaction } from '../db/pool.js';
 import {
   roundCurrency,
   type BookingEntity,
@@ -13,7 +14,7 @@ import type {
   BookingWithEventEntity,
   IBookingRepository,
 } from '../domain/ports.js';
-import { mapEventRow, type EventRow } from './pg-event.repository.js';
+import { mapEventRow } from './pg-event.repository.js';
 
 interface BookingRow {
   id: string;
@@ -63,45 +64,39 @@ export class PgBookingRepository implements IBookingRepository {
     tickets: number;
     now: Date;
   }): Promise<BookingEntity> {
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
-
-      const eventRes = await client.query<EventRow>(
-        `SELECT id, event_code, name, venue, category, starts_at, ticket_price, seats_available, created_at, updated_at
-         FROM events
-         WHERE id = $1
-         FOR UPDATE`,
-        [input.eventId],
+    return withTransaction(this.pool, async (client) => {
+      // Single atomic conditional update eliminates read-then-write races under heavy traffic
+      const decrementRes = await client.query<{ ticket_price: string | number }>(
+        `UPDATE events
+         SET seats_available = seats_available - $1, updated_at = NOW()
+         WHERE id = $2
+           AND starts_at > $3
+           AND seats_available >= $1
+         RETURNING ticket_price`,
+        [input.tickets, input.eventId, input.now],
       );
 
-      if (eventRes.rows.length === 0) {
-        throw new NotFoundError('Event not found', 'EVENT_NOT_FOUND');
-      }
-
-      const eventRow = eventRes.rows[0];
-      if (new Date(eventRow.starts_at) <= input.now) {
-        throw new ConflictError(
-          'Cannot book tickets for an event that has already started',
-          'EVENT_ALREADY_STARTED',
+      if (decrementRes.rows.length === 0) {
+        const lookup = await client.query<{ starts_at: Date }>(
+          'SELECT starts_at FROM events WHERE id = $1 LIMIT 1',
+          [input.eventId],
         );
-      }
-
-      if (Number(eventRow.seats_available) < input.tickets) {
+        if (lookup.rows.length === 0) {
+          throw new NotFoundError('Event not found', 'EVENT_NOT_FOUND');
+        }
+        if (new Date(lookup.rows[0].starts_at) <= input.now) {
+          throw new ConflictError(
+            'Cannot book tickets for an event that has already started',
+            'EVENT_ALREADY_STARTED',
+          );
+        }
         throw new ConflictError(
           'Requested ticket count exceeds available seats',
           'INSUFFICIENT_SEATS',
         );
       }
 
-      await client.query(
-        `UPDATE events
-         SET seats_available = seats_available - $1, updated_at = NOW()
-         WHERE id = $2`,
-        [input.tickets, input.eventId],
-      );
-
-      const unitPrice = roundCurrency(Number(eventRow.ticket_price));
+      const unitPrice = roundCurrency(Number(decrementRes.rows[0].ticket_price));
       const totalPrice = roundCurrency(unitPrice * input.tickets);
 
       const bookingRes = await client.query<BookingRow>(
@@ -111,14 +106,8 @@ export class PgBookingRepository implements IBookingRepository {
         [input.userId, input.eventId, input.tickets, unitPrice, totalPrice, input.now],
       );
 
-      await client.query('COMMIT');
       return mapBookingRow(bookingRes.rows[0]);
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined);
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
   }
 
   async listByUserId(userId: string): Promise<BookingWithEventEntity[]> {
