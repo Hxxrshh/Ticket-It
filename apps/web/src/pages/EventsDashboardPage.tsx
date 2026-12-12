@@ -445,7 +445,7 @@ export function EventsDashboardPage({ onNotify }: EventsDashboardPageProps) {
         ) : events.length === 0 ? (
           <div className="bg-white border-2 border-slate-900 rounded-2xl p-10 text-center shadow-[4px_4px_0px_#0f172a]">
             <h2 className="font-display text-2xl font-bold text-slate-950">
-              No upcoming events found
+              No events found
             </h2>
             <p className="text-sm text-slate-600 mt-1.5">
               Try clearing your filters or adjusting your date and price range.

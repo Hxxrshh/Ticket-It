@@ -77,15 +77,27 @@ export function Navbar() {
           </button>
         </div>
 
-        <button
-          type="button"
-          aria-label="Open navigation menu"
-          aria-expanded={mobileOpen}
-          onClick={() => setMobileOpen((prev) => !prev)}
-          className="md:hidden inline-flex items-center justify-center p-2 rounded-lg border-2 border-slate-900 text-slate-900 hover:bg-slate-100"
-        >
-          {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-        </button>
+        <div className="md:hidden flex items-center gap-2">
+          <button
+            type="button"
+            onClick={logout}
+            aria-label="Log out"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border-2 border-slate-900 bg-white text-slate-900 text-xs font-semibold hover:bg-slate-950 hover:text-white"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Log out</span>
+          </button>
+
+          <button
+            type="button"
+            aria-label="Open navigation menu"
+            aria-expanded={mobileOpen}
+            onClick={() => setMobileOpen((prev) => !prev)}
+            className="inline-flex items-center justify-center p-2 rounded-lg border-2 border-slate-900 text-slate-900 hover:bg-slate-100"
+          >
+            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+        </div>
       </div>
 
       {mobileOpen && (
