@@ -1,114 +1,159 @@
-# Event Ticket Booking System
+# Ticket-It — Event Ticket Booking System
 
-A full-stack event ticket booking application for the Incubyte TDD assessment. The system is intended to let customers discover upcoming events, book and cancel tickets, and let administrators manage events and ticket inventory.
+A full-stack **Event Ticket Booking System** built with **Test-Driven Development (TDD)**, clean SOLID architecture, transactional PostgreSQL concurrency control, and a bold editorial React + Tailwind CSS single-page application.
 
-> **Project status:** This workspace currently contains documentation only. The application, infrastructure, tests, screenshots, and deployment described here are planned deliverables, not claims about existing functionality. Update this README as each item is implemented and verified.
+---
 
-## Assessment requirements
+## Architecture Overview
 
-- Token-based user registration and login.
-- Event discovery and search by name, venue, category, dates, and price.
-- Admin-only event creation, editing, deletion, and seat additions.
-- Ticket booking and cancellation with inventory consistency.
-- A responsive React single-page application.
-- Test-driven development, meaningful test results, and transparent AI usage.
-- A fresh repository whose first commit is dated after receiving the assessment.
+```text
+┌─────────────────────────────────────┐         /api + JWT          ┌─────────────────────────────────────────────────────┐
+│        Browser (React SPA)          │ ──────────────────────────► │               RESTful API (Express 5)               │
+│  Vite · TypeScript · Tailwind CSS   │                             │                                                     │
+│  pages → components → api/client.ts │ ◄────────────────────────── │  routes → Zod validate → controllers → services     │
+│  AuthContext · useResource hook     │       JSON + Error Envelope │     → repository ports → pg Pool (PostgreSQL)       │
+└─────────────────────────────────────┘                             │  authenticate · authorize('admin') · errorHandler   │
+                                                                    └──────────────────────────┬──────────────────────────┘
+                                                                                               │
+                                                                                               ▼
+                                                                    ┌─────────────────────────────────────────────────────┐
+                                                                    │              PostgreSQL 16 (Relational)             │
+                                                                    │  users · events · bookings (SELECT ... FOR UPDATE)  │
+                                                                    └─────────────────────────────────────────────────────┘
+```
 
-## Recommended technology stack
+### Key Engineering & Domain Highlights
+- **Authentication & RBAC:** `POST /api/auth/register` (email normalization, `bcryptjs` hashing, forced `customer` role, `409` duplicate conflict) and `POST /api/auth/login` (signed JWT). All `/api/events*` and `/api/bookings*` endpoints require a valid Bearer JWT (`401`); event creation, editing, deletion, and seat additions require `admin` role (`403`).
+- **Atomic Concurrency & Zero Overselling:** Ticket booking runs inside a PostgreSQL transaction using `SELECT ... FOR UPDATE` row locking to verify future start times, integer ticket counts (`>= 1`), and available seats before decrementing inventory and capturing an immutable `unitPriceAtBooking` / `totalPrice` snapshot.
+- **Idempotent Pre-Start Cancellation:** Only the booking owner can cancel a `confirmed` booking before `startsAt`. Cancellation locks both the booking and event rows (`FOR UPDATE OF b, e`), rejects double-cancellations (`409 ALREADY_CANCELLED`), and restores seats atomically once.
+- **Event Catalog Integrity:** Unique `eventCode` enforcement (`409 EVENT_CODE_EXISTS`), SQL `LIKE` wildcard escaping on search filters (`name`, `venue`, `category`, `from`/`to`, `minPrice`/`maxPrice`), bounded pagination, and `ON DELETE RESTRICT` preserving booking history (`409 EVENT_HAS_BOOKINGS`).
 
-| Area | Recommendation | Reason |
-| --- | --- | --- |
-| Web client | React, TypeScript, Vite, Tailwind CSS | Meets the assessment requirements; fast to develop and build. |
-| API | Node.js, TypeScript, Express | Meets the allowed backend choices and is straightforward to test and containerize. |
-| Database | PostgreSQL | Relational constraints and transactions fit users, events, bookings, and seat inventory. |
-| Database access | Prisma ORM and migrations | Productive schema changes and typed queries; keep seat updates transactional. |
-| API validation | Zod (or an equivalent schema validator) | Validate request bodies and query parameters at the boundary. |
-| Authentication | bcrypt password hashing and short-lived JWT access tokens | Avoid storing passwords in plain text and protect user-specific operations. |
-| Backend tests | Vitest or Jest, Supertest, and a real PostgreSQL test database | Exercise business rules and HTTP behavior without relying on an in-memory database. |
-| Local development | Docker Compose | Start the API, web app, and PostgreSQL consistently. |
-| CI | GitHub Actions | Run checks on each push and pull request. |
-| AWS deployment | ECS Fargate + ECR for the API, RDS PostgreSQL, and S3 + CloudFront for the web app | Managed container orchestration, database, and static hosting without managing servers. |
+---
 
-This stack fits the stated React + TypeScript, Node + Express, and PostgreSQL preference. For a one-day assessment, avoid adding Kubernetes, microservices, Redis, or a complex multi-account infrastructure unless they are already familiar and explicitly required. ECS is the recommended orchestration target; Docker Compose is for local development, not production orchestration.
+## Screenshots
 
-## Documentation
+### 1. Editorial Sign In & Registration
+![Ticket-It Login Screen](docs/screenshots/01-auth-login.png)
 
-- [Architecture and data model](docs/architecture.md)
-- [REST API contract](docs/api.md)
-- [Testing and delivery checklist](docs/testing-and-delivery.md)
-- [DevOps and AWS deployment plan](docs/devops-and-deployment.md)
+### 2. Interactive Events Dashboard & Live Infographics
+![Ticket-It Events Dashboard](docs/screenshots/02-events-dashboard.png)
 
-## Target repository layout
+### 3. Live Ticket Booking Modal
+![Ticket-It Booking Modal](docs/screenshots/03-booking-modal.png)
 
-The paths below are a suggested layout and may differ when the implementation is created.
+### 4. My Bookings — Perforated Digital Ticket Stubs & Cancellation
+![Ticket-It My Bookings](docs/screenshots/04-my-bookings.png)
+
+### 5. Admin Event Studio
+![Ticket-It Admin Studio](docs/screenshots/05-admin-studio.png)
+
+---
+
+## Local Setup & Run Instructions
+
+### Prerequisites
+- **Node.js** `>= 20.0.0` (verified on `v25.8.0`) and **npm**
+- **PostgreSQL 16+** (local PostgreSQL instance or containerized PostgreSQL listening on `localhost:5432` with `event_booking` and `event_booking_test` databases)
+
+### 1. Install Dependencies
+```bash
+npm install
+```
+
+### 2. Configure Environment Variables
+Copy the example environment files and adjust credentials if needed:
+```bash
+cp .env.example .env
+cp apps/api/.env.example apps/api/.env
+```
+
+Default local API configuration (`apps/api/.env`):
+```env
+PORT=4000
+NODE_ENV=development
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/event_booking?schema=public
+TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/event_booking_test?schema=public
+JWT_SECRET=change-me-to-a-long-random-secret-in-local-env
+JWT_EXPIRES_IN=1d
+CORS_ORIGIN=http://localhost:5173,http://localhost:5174
+SEED_ADMIN_EMAIL=admin@example.com
+SEED_ADMIN_PASSWORD=AdminPass123!
+```
+
+### 3. Run Database Migrations & Seed Initial Data
+```bash
+npm run db:migrate
+npm run db:seed
+```
+This creates the `users`, `events`, `bookings`, and `schema_migrations` tables and seeds the initial admin (`admin@example.com` / `AdminPass123!`) plus 4 upcoming sample events.
+
+### 4. Start Backend API & Frontend SPA
+In two terminals (or concurrently):
+```bash
+# Terminal 1 — Express API on http://localhost:4000
+npm run dev:api
+
+# Terminal 2 — React SPA on http://localhost:5174 (proxies /api -> :4000)
+npm run dev:web
+```
+
+Open `http://localhost:5174` in your browser.
+
+---
+
+## Project Structure
 
 ```text
 .
 ├── apps/
-│   ├── api/                 # Express + TypeScript API
-│   └── web/                 # React + TypeScript SPA
+│   ├── api/                 # Express 5 + TypeScript + pg REST API
+│   │   ├── src/             # config, domain, validators, repositories, services, controllers, routes
+│   │   └── tests/           # Vitest unit & real-PostgreSQL integration tests
+│   └── web/                 # React 19 + Vite + Tailwind CSS v4 SPA
+│       └── src/             # api client, AuthContext, hooks, components, pages, Vitest tests
 ├── docs/
-├── infra/                   # ECS task/service and supporting IaC, if time permits
-├── prompts/                 # Original, unedited AI conversation exports
-├── docker-compose.yml
-└── .github/workflows/       # CI and, optionally, deployment
+│   ├── api.md               # REST API contract
+│   ├── architecture.md      # System design & business invariants
+│   ├── testing-and-delivery.md
+│   └── screenshots/         # Genuine captured application screenshots
+├── prompts/                 # Raw, unedited AI session transcripts (.jsonl)
+└── tests/e2e/               # Playwright end-to-end suite (Tiers 1–4)
 ```
 
-## Local development (target setup)
+---
 
-These are intended commands, not verified commands: the corresponding application files do not exist yet.
+## Test Report
 
-1. Install a supported Node.js LTS release, npm, Docker, and Docker Compose.
-2. Clone the repository and create local environment files from the examples added with the implementation.
-3. Start PostgreSQL with `docker compose up -d db`.
-4. Install dependencies with `npm install` from the repository root (or follow the package-manager instructions if the project uses workspaces).
-5. Apply database migrations and seed any development-only data using the scripts defined by the API package.
-6. Start the API and web application using the scripts defined by their packages.
+All suites were executed after final application edits against real PostgreSQL (`event_booking_test` for backend integration, `event_booking` for live Chromium E2E).
 
-Never commit `.env` files, JWT signing keys, database passwords, AWS credentials, or other secrets. Use local environment variables for development and AWS Secrets Manager or SSM Parameter Store for deployed secrets.
+- **Date:** 2026-12-12
+- **Environment:** macOS (arm64), Node.js `v25.8.0`, PostgreSQL `16-alpine`, Google Chrome (Playwright)
 
-## Configuration
+| Suite | Command | Result | Coverage Summary |
+| --- | --- | --- | --- |
+| **Type-Check** | `npm run typecheck` | **Passed (0 errors)** | `apps/api` and `apps/web` TypeScript strict check |
+| **Production Build** | `npm run build` | **Passed** | `tsc` API emit + Vite production bundle |
+| **Backend Unit & Real-PG Integration** | `npm run test:api` | **14 files, 50 / 50 passed** | Env/migrations/seed, health/CORS/helmet, Auth/JWT/RBAC, Events CRUD/search/wildcard escaping, parallel `add-seats`, atomic 5-on-3 booking concurrency, owner/pre-start/concurrent cancellation, `FixedClock` service logic |
+| **Frontend Component Tests** | `npm run test:web` | **1 file, 4 / 4 passed** | `EventCard` sold-out/started disabled states & DOM spacing, `BookingModal` live total & label accessibility, `AuthPage` form validation |
+| **Playwright End-to-End (Tiers 1–4)** | `cd tests/e2e && npx playwright test --reporter=list` | **125 / 125 passed (2.2m)** | Tier 1 (52 happy-path UI/API tests), Tier 2 (55 boundary & adversarial cases), Tier 3 (12 cross-feature combinations), Tier 4 (6 multi-buyer concurrent flash-sale & responsive 390×844 / 1440×900 workloads) |
 
-Document the final names and defaults in `.env.example` files when implementation begins. At minimum, the API will need a PostgreSQL connection string, JWT signing secret, and web-client origin. The web app will need the API base URL. Use separate credentials and keys in every environment; the example file must contain placeholders only.
-
-## Tests and quality gates
-
-The intended pull-request checks are formatting/linting, TypeScript type-checking, backend unit/integration tests, and a production build of both applications. See [Testing and delivery checklist](docs/testing-and-delivery.md). Add the actual test command and a dated test report only after the suite has run.
-
-## Deployment
-
-The proposed AWS deployment is a static React site on S3/CloudFront, an Express API on ECS Fargate behind an Application Load Balancer, and a private RDS PostgreSQL instance. Follow [DevOps and AWS deployment plan](docs/devops-and-deployment.md) for a one-day implementation order, health checks, and cost/security cautions. A live URL is not available yet.
-
-## Screenshots
-
-Add genuine screenshots of the completed application here before submission, for example:
-
-- Event discovery and search
-- Event booking flow
-- My Bookings and cancellation
-- Admin event management
-
-Do not use mockups as evidence of a working application.
-
-## Test report
-
-**Status:** Not run; the application and test suite have not been created in this workspace.
-
-Replace this section with the date, exact commands, test counts, and outcomes after running the real suite. Include failures and their disposition; do not report planned checks as passing.
+---
 
 ## My AI Usage
 
-I used GitHub Copilot (Copilot SDK in VS Code) in this conversation to review the supplied assessment requirements, recommend a stack and delivery priorities, and draft the initial project documentation. I will review and validate any AI-assisted implementation and documentation against the assessment, run the tests and deployment checks myself, and correct inaccuracies rather than treating generated output as verified.
+### AI Tools Used
+- **Google Antigravity (including Teamwork subagents):** Used across implementation, TDD test authoring, UI design, Playwright E2E debugging, and verification.
+- **GitHub Copilot (VS Code):** Used during initial requirements analysis and planning documentation drafting.
 
-The AI-assisted work in this session is the documentation and planning in this repository. For later AI-assisted implementation sessions, update this section to accurately describe the tools and tasks used. Keep the original, unedited conversation exports for every session used on this assessment in the root `prompts/` folder, as required by the assessment; do not substitute summaries for exports. Redact secrets and personal information before submission.
+### How I Used AI
+1. **Architecture & Contract Alignment:** Reviewed the kata specification and defined clean SOLID port interfaces (`IUserRepository`, `IEventRepository`, `IBookingRepository`, `IClock`, `IPasswordHasher`, `ITokenService`), Zod validation schemas, and consistent JSON error envelopes.
+2. **Test-Driven Development (Red–Green–Refactor):** Followed strict TDD commits—writing failing unit and real-PostgreSQL integration tests first, implementing minimal passing code, refactoring cleanly, and using feature branches (`test/backend-edge-cases`, `fix/frontend-e2e-polish`, `test/e2e-full-verification`, `docs/readme-screenshots-and-prompts`) with `Co-authored-by:` trailers on AI-assisted commits.
+3. **Frontend Design & E2E Hardening:** Generated initial visual UI mockups to align on an editorial poster aesthetic, built the React + Tailwind SPA with live SVG infographics and perforated ticket stubs, and resolved real DOM spacing, accessible label collisions, partial-update overwrite risks, and async route-transition issues surfaced by the 125-test Playwright suite.
 
-## Submission checklist
+### Reflection
+AI accelerated boilerplate setup, boundary-case brainstorming (such as concurrent flash-sale oversell tests, SQL wildcard escaping, and `FixedClock` unit tests), and rapid E2E triage. However, running real PostgreSQL tests and real headless Chrome E2E flows remained essential—automated browser verification caught subtle UX defects (such as `AdminPage` partial edits overwriting concurrent seat changes, modal `aria-label` collisions, and >100-item pagination truncation) that static code review alone would miss.
 
-- [ ] Start a fresh repository and ensure its first commit is after receiving the assessment.
-- [ ] Implement requirements and demonstrate a TDD red-green-refactor history.
-- [ ] Run tests and add an honest test report.
-- [ ] Add genuine application screenshots.
-- [ ] Export every AI conversation used for the assessment to `prompts/` in its original format; redact only permitted sensitive details.
-- [ ] Review commit messages and include AI co-author trailers on AI-assisted commits, following the assessment instructions and the tool's correct co-author identity.
-- [ ] Verify the repository is public or create and verify a Git bundle.
-- [ ] If deployed, test the live application and include its URL.
+### Raw Session Transcripts
+All unedited, unsummarized AI session logs used on this assessment are preserved in the root [`prompts/`](prompts/) directory:
+- [`prompts/antigravity-main-session.jsonl`](prompts/antigravity-main-session.jsonl)
+- [`prompts/antigravity-teamwork-session.jsonl`](prompts/antigravity-teamwork-session.jsonl)
