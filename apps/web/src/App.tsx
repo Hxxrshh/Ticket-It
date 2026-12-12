@@ -5,8 +5,20 @@ import { ToastRegion, type ToastMessage } from './components/ToastRegion';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AdminPage } from './pages/AdminPage';
 import { AuthPage } from './pages/AuthPage';
+import { EventDetailPage } from './pages/EventDetailPage';
 import { EventsDashboardPage } from './pages/EventsDashboardPage';
 import { MyBookingsPage } from './pages/MyBookingsPage';
+
+function PublicShell() {
+  return (
+    <div className="min-h-screen flex flex-col">
+      <Navbar />
+      <div className="flex-1">
+        <Outlet />
+      </div>
+    </div>
+  );
+}
 
 function ProtectedLayout() {
   const { isAuthenticated } = useAuth();
@@ -64,9 +76,13 @@ export function AppRoutes() {
           }
         />
 
-        <Route element={<ProtectedLayout />}>
+        <Route element={<PublicShell />}>
           <Route path="/" element={<EventsDashboardPage onNotify={pushToast} />} />
           <Route path="/events" element={<EventsDashboardPage onNotify={pushToast} />} />
+          <Route path="/events/:id" element={<EventDetailPage onNotify={pushToast} />} />
+        </Route>
+
+        <Route element={<ProtectedLayout />}>
           <Route path="/my-bookings" element={<MyBookingsPage onNotify={pushToast} />} />
           <Route path="/admin" element={<AdminPage onNotify={pushToast} />} />
         </Route>

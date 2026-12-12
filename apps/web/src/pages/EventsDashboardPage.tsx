@@ -26,6 +26,7 @@ interface EventsDashboardPageProps {
 interface FilterDraft {
   name: string;
   venue: string;
+  location: string;
   category: string;
   from: string;
   to: string;
@@ -36,6 +37,7 @@ interface FilterDraft {
 const EMPTY_FILTERS: FilterDraft = {
   name: '',
   venue: '',
+  location: '',
   category: '',
   from: '',
   to: '',
@@ -73,25 +75,36 @@ export function EventsDashboardPage({ onNotify }: EventsDashboardPageProps) {
   const [onlyAvailable, setOnlyAvailable] = useState(false);
 
   const fetchCatalog = useCallback(async () => {
-    if (!token) {
-      return { events: [], pagination: { page: 1, pageSize: 12, total: 0, totalPages: 0 } };
-    }
-    if (hasActiveFilters(applied)) {
+    const apiSort =
+      sortBy === 'price-asc'
+        ? 'price_asc'
+        : sortBy === 'price-desc'
+          ? 'price_desc'
+          : sortBy === 'seats-desc'
+            ? 'seats_desc'
+            : 'soonest';
+
+    if (hasActiveFilters(applied) || onlyAvailable) {
+      const minP = applied.minPrice.trim() !== '' ? Number(applied.minPrice.trim()) : undefined;
+      const maxP = applied.maxPrice.trim() !== '' ? Number(applied.maxPrice.trim()) : undefined;
       const params: EventSearchParams = {
         name: applied.name.trim() || undefined,
         venue: applied.venue.trim() || undefined,
+        location: applied.location.trim() || undefined,
         category: applied.category.trim() || undefined,
         from: toIsoQueryDate(applied.from),
         to: toIsoQueryDate(applied.to),
-        minPrice: applied.minPrice.trim() !== '' ? applied.minPrice.trim() : undefined,
-        maxPrice: applied.maxPrice.trim() !== '' ? applied.maxPrice.trim() : undefined,
+        minPrice: minP !== undefined && Number.isFinite(minP) ? minP : undefined,
+        maxPrice: maxP !== undefined && Number.isFinite(maxP) ? maxP : undefined,
+        onlyAvailable: onlyAvailable || undefined,
+        sort: apiSort,
         page,
         pageSize: 12,
       };
       return apiClient.searchEvents(token, params);
     }
-    return apiClient.listEvents(token, { page, pageSize: 12 });
-  }, [token, applied, page]);
+    return apiClient.listEvents(token, { page, pageSize: 12, sort: apiSort });
+  }, [token, applied, page, sortBy, onlyAvailable]);
 
   const { data, loading, error, refetch, setData } = useResource(fetchCatalog, [fetchCatalog]);
 
@@ -317,7 +330,7 @@ export function EventsDashboardPage({ onNotify }: EventsDashboardPageProps) {
             </div>
 
             {/* Structured Multi-Filter Row */}
-            <div className="pt-3 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <div className="pt-3 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
               <div>
                 <label
                   htmlFor="filter-venue"
@@ -331,6 +344,23 @@ export function EventsDashboardPage({ onNotify }: EventsDashboardPageProps) {
                   placeholder="Any venue"
                   value={draft.venue}
                   onChange={(e) => setDraft((prev) => ({ ...prev, venue: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:border-slate-900"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="filter-location"
+                  className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1"
+                >
+                  City / Location
+                </label>
+                <input
+                  id="filter-location"
+                  type="text"
+                  placeholder="Any city"
+                  value={draft.location}
+                  onChange={(e) => setDraft((prev) => ({ ...prev, location: e.target.value }))}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:border-slate-900"
                 />
               </div>
@@ -493,7 +523,7 @@ export function EventsDashboardPage({ onNotify }: EventsDashboardPageProps) {
           </div>
         )}
 
-        {loading ? (
+        {loading && !data ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {Array.from({ length: 6 }).map((_, idx) => (
               <div
@@ -571,6 +601,10 @@ export function EventsDashboardPage({ onNotify }: EventsDashboardPageProps) {
                   nowMs={nowMs}
                   index={index}
                   onBookClick={(target) => {
+                    if (!token) {
+                      navigate('/login', { state: { from: `/events/${target.id}` } });
+                      return;
+                    }
                     setBookingError(null);
                     setConfirmedBooking(null);
                     setSelectedEvent(target);

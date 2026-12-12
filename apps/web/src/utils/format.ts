@@ -112,6 +112,26 @@ export function formatMoney(amount: number): string {
   return `$${amount.toFixed(2)}`;
 }
 
+export function formatCurrency(amount: number, currency = 'INR'): string {
+  const code = currency.toUpperCase();
+  if (code === 'INR') {
+    return `₹${amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+  if (code === 'USD') {
+    return `$${amount.toFixed(2)}`;
+  }
+  return `${code} ${amount.toFixed(2)}`;
+}
+
+export function formatRemainingTime(expiresAtIso: string, nowMs = Date.now()): string {
+  const diffMs = new Date(expiresAtIso).getTime() - nowMs;
+  if (Number.isNaN(diffMs) || diffMs <= 0) return '00:00';
+  const totalSeconds = Math.ceil(diffMs / 1000);
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
 export function formatFullDateTime(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;

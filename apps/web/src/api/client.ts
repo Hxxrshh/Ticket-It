@@ -1,12 +1,20 @@
 import type {
   BookingDto,
+  BookingHoldResponse,
   BookingWithEventDto,
   CreateEventPayload,
+  EventDetailDto,
   EventDto,
+  EventSeatDto,
   EventSearchParams,
   PaginatedEventsResponse,
+  PaginationMeta,
   SafeUser,
   UpdateEventPayload,
+  VenueDto,
+  VenueLayoutDto,
+  VenueSeatDto,
+  VenueSectionDto,
 } from '../types/api';
 
 const API_BASE = ((import.meta.env.VITE_API_URL as string | undefined)?.trim() || '/api').replace(
@@ -36,10 +44,13 @@ interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   token?: string | null;
   body?: unknown;
-  query?: Record<string, string | number | undefined>;
+  query?: Record<string, string | number | boolean | undefined>;
 }
 
-function buildUrl(path: string, query?: Record<string, string | number | undefined>): string {
+function buildUrl(
+  path: string,
+  query?: Record<string, string | number | boolean | undefined>,
+): string {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
   const fullPath = `${API_BASE}${normalizedPath}`;
   if (!query) {
@@ -103,30 +114,53 @@ export const apiClient = {
   },
 
   listEvents(
-    token: string,
-    params: { page?: number; pageSize?: number } = {},
+    token?: string | null,
+    params: { page?: number; pageSize?: number; sort?: string; includeAll?: boolean } = {},
   ): Promise<PaginatedEventsResponse> {
     return request('/events', {
       token,
-      query: { page: params.page, pageSize: params.pageSize },
+      query: {
+        page: params.page,
+        pageSize: params.pageSize,
+        sort: params.sort,
+        includeAll: params.includeAll,
+      },
     });
   },
 
-  searchEvents(token: string, params: EventSearchParams): Promise<PaginatedEventsResponse> {
+  searchEvents(
+    token: string | null | undefined,
+    params: EventSearchParams,
+  ): Promise<PaginatedEventsResponse> {
     return request('/events/search', {
       token,
       query: {
         name: params.name,
         venue: params.venue,
+        location: params.location,
         category: params.category,
         from: params.from,
         to: params.to,
         minPrice: params.minPrice,
         maxPrice: params.maxPrice,
+        onlyAvailable: params.onlyAvailable,
+        sort: params.sort,
+        includeAll: params.includeAll,
         page: params.page,
         pageSize: params.pageSize,
       },
     });
+  },
+
+  getEventDetail(eventId: string, token?: string | null): Promise<EventDetailDto> {
+    return request(`/events/${eventId}`, { token });
+  },
+
+  getEventSeats(
+    eventId: string,
+    token?: string | null,
+  ): Promise<{ eventId: string; seats: EventSeatDto[] }> {
+    return request(`/events/${eventId}/seats`, { token });
   },
 
   createEvent(token: string, payload: CreateEventPayload): Promise<{ event: EventDto }> {
@@ -153,11 +187,116 @@ export const apiClient = {
     return request(`/events/${eventId}/book`, { method: 'POST', token, body: { tickets } });
   },
 
-  getMyBookings(token: string): Promise<{ bookings: BookingWithEventDto[] }> {
-    return request('/bookings/me', { token });
+  createHold(
+    token: string,
+    payload: { eventId: string; seatIds: string[]; idempotencyKey: string },
+  ): Promise<BookingHoldResponse> {
+    return request('/bookings/holds', { method: 'POST', token, body: payload });
+  },
+
+  releaseHold(token: string, bookingId: string): Promise<{ booking: BookingDto }> {
+    return request(`/bookings/${bookingId}/hold`, { method: 'DELETE', token });
+  },
+
+  getBookingById(token: string, bookingId: string): Promise<{ booking: BookingWithEventDto }> {
+    return request(`/bookings/${bookingId}`, { token });
+  },
+
+  getMyBookings(
+    token: string,
+    params: { page?: number; pageSize?: number; status?: string } = {},
+  ): Promise<{ bookings: BookingWithEventDto[]; pagination?: PaginationMeta }> {
+    return request('/bookings/me', {
+      token,
+      query: {
+        page: params.page,
+        pageSize: params.pageSize,
+        status: params.status,
+      },
+    });
   },
 
   cancelBooking(token: string, bookingId: string): Promise<{ booking: BookingDto }> {
     return request(`/bookings/${bookingId}/cancel`, { method: 'POST', token });
+  },
+
+  listVenues(token: string): Promise<{ venues: VenueDto[] }> {
+    return request('/admin/venues', { token });
+  },
+
+  createVenue(
+    token: string,
+    payload: {
+      name: string;
+      address: string;
+      city: string;
+      state: string;
+      country: string;
+      timezone: string;
+    },
+  ): Promise<{ venue: VenueDto }> {
+    return request('/admin/venues', { method: 'POST', token, body: payload });
+  },
+
+  updateVenue(
+    token: string,
+    venueId: string,
+    payload: Partial<{
+      name: string;
+      address: string;
+      city: string;
+      state: string;
+      country: string;
+      timezone: string;
+    }>,
+  ): Promise<{ venue: VenueDto }> {
+    return request(`/admin/venues/${venueId}`, { method: 'PUT', token, body: payload });
+  },
+
+  getVenueLayout(token: string, venueId: string): Promise<VenueLayoutDto> {
+    return request(`/admin/venues/${venueId}/layout`, { token });
+  },
+
+  createVenueSection(
+    token: string,
+    venueId: string,
+    payload: { name: string; description?: string; sortOrder?: number },
+  ): Promise<{ section: VenueSectionDto }> {
+    return request(`/admin/venues/${venueId}/sections`, { method: 'POST', token, body: payload });
+  },
+
+  bulkCreateVenueSeats(
+    token: string,
+    venueId: string,
+    payload: {
+      sectionId: string;
+      rows: string[];
+      seatsPerRow: number;
+      startX?: number;
+      startY?: number;
+      xStep?: number;
+      yStep?: number;
+      seatType?: string;
+      accessibleRows?: string[];
+      accessibleSeatNumbers?: number[];
+    },
+  ): Promise<{ seats: VenueSeatDto[]; createdCount: number }> {
+    return request(`/admin/venues/${venueId}/seats/bulk`, { method: 'POST', token, body: payload });
+  },
+
+  allocateEventSeats(
+    token: string,
+    eventId: string,
+    payload: {
+      venueId: string;
+      sectionPrices: Array<{ sectionId: string; price: number; currency?: string }>;
+      currency?: string;
+    },
+  ): Promise<{ eventId: string; allocatedCount: number; currency: string }> {
+    return request(`/admin/events/${eventId}/allocate-seats`, {
+      method: 'POST',
+      token,
+      body: payload,
+    });
   },
 };
