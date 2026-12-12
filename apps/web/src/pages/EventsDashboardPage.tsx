@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   ChevronLeft,
   ChevronRight,
@@ -13,7 +14,7 @@ import { BookingModal } from '../components/BookingModal';
 import { EventCard } from '../components/EventCard';
 import { useAuth } from '../context/AuthContext';
 import { useResource } from '../hooks/useResource';
-import type { EventDto, EventSearchParams } from '../types/api';
+import type { BookingDto, EventDto, EventSearchParams } from '../types/api';
 import { QUICK_CATEGORIES, getCategoryTheme } from '../utils/format';
 
 interface EventsDashboardPageProps {
@@ -54,6 +55,7 @@ function toIsoQueryDate(localVal: string): string | undefined {
 
 export function EventsDashboardPage({ onNotify }: EventsDashboardPageProps) {
   const { token } = useAuth();
+  const navigate = useNavigate();
 
   const [draft, setDraft] = useState<FilterDraft>(EMPTY_FILTERS);
   const [applied, setApplied] = useState<FilterDraft>(EMPTY_FILTERS);
@@ -64,6 +66,7 @@ export function EventsDashboardPage({ onNotify }: EventsDashboardPageProps) {
   const [selectedEvent, setSelectedEvent] = useState<EventDto | null>(null);
   const [bookingSubmitting, setBookingSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState<string | null>(null);
+  const [confirmedBooking, setConfirmedBooking] = useState<BookingDto | null>(null);
 
   const fetchCatalog = useCallback(async () => {
     if (!token) {
@@ -155,7 +158,12 @@ export function EventsDashboardPage({ onNotify }: EventsDashboardPageProps) {
             }
           : prev,
       );
-      setSelectedEvent(null);
+      setSelectedEvent((prev) =>
+        prev && prev.id === eventId
+          ? { ...prev, seatsAvailable: Math.max(0, prev.seatsAvailable - tickets) }
+          : prev,
+      );
+      setConfirmedBooking(res.booking);
       onNotify(
         'success',
         `Booked ${res.booking.tickets} ticket(s) for ${bookedName}. Total: $${res.booking.totalPrice.toFixed(2)}`,
@@ -480,6 +488,7 @@ export function EventsDashboardPage({ onNotify }: EventsDashboardPageProps) {
                   index={index}
                   onBookClick={(target) => {
                     setBookingError(null);
+                    setConfirmedBooking(null);
                     setSelectedEvent(target);
                   }}
                 />
@@ -519,9 +528,12 @@ export function EventsDashboardPage({ onNotify }: EventsDashboardPageProps) {
         event={selectedEvent}
         submitting={bookingSubmitting}
         apiError={bookingError}
+        confirmedBooking={confirmedBooking}
         onConfirm={handleConfirmBooking}
+        onViewMyBookings={() => navigate('/my-bookings')}
         onClose={() => {
           setBookingError(null);
+          setConfirmedBooking(null);
           setSelectedEvent(null);
         }}
       />

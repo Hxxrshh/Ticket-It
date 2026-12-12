@@ -269,13 +269,35 @@ export async function setBookingTickets(scope: Locator, count: number): Promise<
 }
 
 export async function confirmBooking(scope: Locator): Promise<void> {
+  const continueBtn = scope.getByRole('button', { name: /continue|next/i }).first();
+  if ((await continueBtn.count()) > 0 && (await continueBtn.isVisible().catch(() => false))) {
+    await continueBtn.click();
+  }
   const confirmBtn = scope
     .getByRole('button', { name: /confirm|complete|book now|submit|book\s+\d+|^book$/i })
     .first();
   await confirmBtn.click();
+
+  const doneBtn = scope.getByRole('button', { name: /^done$/i }).first();
+  const alertBox = scope.getByRole('alert').first();
+  await Promise.race([
+    doneBtn.waitFor({ state: 'visible', timeout: 5_000 }).catch(() => undefined),
+    alertBox.waitFor({ state: 'visible', timeout: 5_000 }).catch(() => undefined),
+    scope.waitFor({ state: 'hidden', timeout: 5_000 }).catch(() => undefined),
+  ]);
+  if ((await doneBtn.count()) > 0 && (await doneBtn.isVisible().catch(() => false))) {
+    await doneBtn.click();
+  }
 }
 
 export async function attemptConfirmBooking(scope: Locator): Promise<boolean> {
+  const continueBtn = scope.getByRole('button', { name: /continue|next/i }).first();
+  if ((await continueBtn.count()) > 0 && (await continueBtn.isVisible().catch(() => false))) {
+    if (!(await continueBtn.isEnabled().catch(() => false))) {
+      return false;
+    }
+    await continueBtn.click();
+  }
   const confirmBtn = scope
     .getByRole('button', { name: /confirm|complete|book now|submit|book\s+\d+|^book$/i })
     .first();
@@ -283,6 +305,17 @@ export async function attemptConfirmBooking(scope: Locator): Promise<boolean> {
     return false;
   }
   await confirmBtn.click();
+
+  const doneBtn = scope.getByRole('button', { name: /^done$/i }).first();
+  const alertBox = scope.getByRole('alert').first();
+  await Promise.race([
+    doneBtn.waitFor({ state: 'visible', timeout: 5_000 }).catch(() => undefined),
+    alertBox.waitFor({ state: 'visible', timeout: 5_000 }).catch(() => undefined),
+    scope.waitFor({ state: 'hidden', timeout: 5_000 }).catch(() => undefined),
+  ]);
+  if ((await doneBtn.count()) > 0 && (await doneBtn.isVisible().catch(() => false))) {
+    await doneBtn.click();
+  }
   return true;
 }
 
