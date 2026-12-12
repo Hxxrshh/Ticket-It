@@ -272,7 +272,7 @@ test.describe('Tier 2 — Boundary, Corner & Adversarial Cases', () => {
     ];
 
     for (const headers of malformedHeaders) {
-      const res = await api.raw('GET', '/api/events', { headers });
+      const res = await api.raw('GET', '/api/bookings/me', { headers });
       expect(res.status).toBe(401);
       assertErrorEnvelope(res.body);
     }
@@ -291,7 +291,7 @@ test.describe('Tier 2 — Boundary, Corner & Adversarial Cases', () => {
     );
 
     for (const token of [expiredJwt, wrongSecretJwt]) {
-      const res = await api.listEvents(token);
+      const res = await api.getMyBookings(token);
       expect(res.status).toBe(401);
       assertErrorEnvelope(res.body);
     }

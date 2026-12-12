@@ -248,13 +248,16 @@ test.describe('Tier 1 — Feature Coverage (Happy Paths, Progressive Testability
   test('T1-F3-01: Unauthenticated visits to protected UI routes redirect to Auth view', async ({
     page,
   }) => {
-    for (const route of ['/', '/events', '/my-bookings', '/admin']) {
+    for (const route of ['/my-bookings', '/admin']) {
       await page.goto(`${E2E_WEB_URL}${route}`);
       await expectOnAuthScreen(page);
       await expect(
         page.getByRole('button', { name: /create event|new event|add event/i }),
       ).toHaveCount(0);
     }
+
+    await page.goto(`${E2E_WEB_URL}/events`);
+    await expect(page).toHaveURL(/\/events/);
   });
 
   test('T1-F3-02: Logged-in customer cannot access Admin controls or /admin route', async ({
@@ -298,12 +301,24 @@ test.describe('Tier 1 — Feature Coverage (Happy Paths, Progressive Testability
     const eventId = (created.body.event as EventDto).id;
     tracker.trackEvent(eventId);
 
-    const checks = [
+    const publicChecks = [
       await api.raw('GET', '/api/events'),
       await api.raw('GET', '/api/events/search', { params: { name: 'E2E' } }),
+      await api.raw('GET', `/api/events/${eventId}`),
+      await api.raw('GET', `/api/events/${eventId}/seats`),
+    ];
+    for (const res of publicChecks) {
+      expect(res.status).toBe(200);
+    }
+
+    const checks = [
       await api.raw('GET', '/api/bookings/me'),
       await api.raw('POST', `/api/events/${eventId}/book`, { data: { tickets: 1 } }),
       await api.raw('POST', `/api/bookings/${eventId}/cancel`),
+      await api.raw('POST', '/api/bookings/holds', {
+        data: { eventId, seatIds: [eventId], idempotencyKey: 'e2e-unauth-hold' },
+      }),
+      await api.raw('GET', '/api/admin/venues'),
     ];
 
     for (const res of checks) {
@@ -1213,7 +1228,7 @@ test.describe('Tier 1 — Feature Coverage (Happy Paths, Progressive Testability
     await loginViaUi(page, { email, password: 'Password123!' });
     await navigateTo(page, 'My Bookings');
 
-    const cardFor2 = await cancelBookingViaUi(page, payload.name, /\b2\b/);
+    const cardFor2 = await cancelBookingViaUi(page, payload.name, /Admits\s+2/i);
     await expect(cardFor2).toContainText(/cancelled/i, { timeout: 8_000 });
 
     const remainingCard = await getBookingCard(page, payload.name, /confirmed/i);

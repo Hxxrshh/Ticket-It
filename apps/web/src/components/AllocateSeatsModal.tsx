@@ -127,7 +127,7 @@ export function AllocateSeatsModal({
           </div>
           <button
             type="button"
-            aria-label="Close allocate seats modal"
+            aria-label="Close venue assignment modal"
             onClick={onClose}
             className="p-1 rounded-lg hover:bg-black/10 cursor-pointer"
           >

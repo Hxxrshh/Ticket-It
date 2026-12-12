@@ -539,7 +539,7 @@ export function AdminPage({ onNotify }: AdminPageProps) {
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border-2 border-slate-900 bg-indigo-50 text-indigo-900 text-xs font-bold hover:bg-indigo-100 cursor-pointer"
                   >
                     <Grid3X3 className="w-3.5 h-3.5" />
-                    <span>Allocate Seats</span>
+                    <span>Assign Venue</span>
                   </button>
 
                   <button
