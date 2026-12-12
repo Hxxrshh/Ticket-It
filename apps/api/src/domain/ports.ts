@@ -1,10 +1,19 @@
 import type {
   AuthTokenPayload,
   BookingEntity,
+  BookingHoldResponse,
+  BookingStatus,
+  EventDetailDto,
   EventEntity,
+  EventLifecycleStatus,
+  EventSeatDto,
   PaginationMeta,
   User,
   UserRole,
+  VenueEntity,
+  VenueLayoutDto,
+  VenueSeatEntity,
+  VenueSectionEntity,
 } from './entities.js';
 
 export interface IHealthChecker {
@@ -32,6 +41,11 @@ export interface CreateEventRecord {
   startsAt: Date;
   ticketPrice: number;
   seatsAvailable: number;
+  venueId?: string | null;
+  description?: string;
+  imageUrl?: string | null;
+  status?: EventLifecycleStatus;
+  currency?: string;
 }
 
 export interface UpdateEventRecord {
@@ -42,16 +56,27 @@ export interface UpdateEventRecord {
   startsAt?: Date;
   ticketPrice?: number;
   seatsAvailable?: number;
+  venueId?: string | null;
+  description?: string;
+  imageUrl?: string | null;
+  status?: EventLifecycleStatus;
+  currency?: string;
 }
+
+export type EventSortOption = 'soonest' | 'price_asc' | 'price_desc' | 'seats_desc';
 
 export interface EventSearchFilters {
   name?: string;
   venue?: string;
+  location?: string;
   category?: string;
   from?: Date;
   to?: Date;
   minPrice?: number;
   maxPrice?: number;
+  onlyAvailable?: boolean;
+  sort?: EventSortOption;
+  includeAll?: boolean;
   page: number;
   pageSize: number;
 }
@@ -61,19 +86,95 @@ export interface PaginatedEventEntities {
   pagination: PaginationMeta;
 }
 
+export interface AllocateSectionPriceInput {
+  sectionId: string;
+  price: number;
+  currency?: string;
+}
+
+export interface AllocateEventSeatsResult {
+  event: EventEntity;
+  allocatedCount: number;
+}
+
 export interface IEventRepository {
   create(input: CreateEventRecord): Promise<EventEntity>;
   findById(id: string): Promise<EventEntity | null>;
+  findDetailById?(id: string, includeUnpublished?: boolean): Promise<EventDetailDto | null>;
   update(id: string, input: UpdateEventRecord): Promise<EventEntity>;
   delete(id: string): Promise<void>;
   addSeats(id: string, seats: number): Promise<EventEntity>;
-  listUpcoming(now: Date, page: number, pageSize: number): Promise<PaginatedEventEntities>;
+  listUpcoming(
+    now: Date,
+    page: number,
+    pageSize: number,
+    options?: { includeAll?: boolean; sort?: EventSortOption },
+  ): Promise<PaginatedEventEntities>;
   search(filters: EventSearchFilters): Promise<PaginatedEventEntities>;
+  allocateSeats?(
+    eventId: string,
+    input: { venueId: string; sectionPrices: AllocateSectionPriceInput[]; currency?: string },
+  ): Promise<AllocateEventSeatsResult>;
+  getEventSeats?(eventId: string): Promise<EventSeatDto[]>;
+}
+
+export interface CreateVenueRecord {
+  name: string;
+  address: string;
+  city: string;
+  state?: string;
+  country?: string;
+  timezone?: string;
+}
+
+export interface UpdateVenueRecord {
+  name?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  timezone?: string;
+}
+
+export interface CreateSectionRecord {
+  venueId: string;
+  name: string;
+  description?: string;
+  sortOrder?: number;
+}
+
+export interface BulkSeatGenerationInput {
+  venueId: string;
+  sectionId: string;
+  rows: string[];
+  seatsPerRow: number;
+  startX?: number;
+  startY?: number;
+  xStep?: number;
+  yStep?: number;
+  seatType?: string;
+  accessibleRows?: string[];
+  accessibleSeatNumbers?: number[];
+}
+
+export interface IVenueRepository {
+  createVenue(input: CreateVenueRecord): Promise<VenueEntity>;
+  listVenues(): Promise<VenueEntity[]>;
+  findVenueById(id: string): Promise<VenueEntity | null>;
+  updateVenue(id: string, input: UpdateVenueRecord): Promise<VenueEntity>;
+  createSection(input: CreateSectionRecord): Promise<VenueSectionEntity>;
+  bulkCreateSeats(input: BulkSeatGenerationInput): Promise<VenueSeatEntity[]>;
+  getVenueLayout(venueId: string): Promise<VenueLayoutDto | null>;
 }
 
 export interface BookingWithEventEntity {
   booking: BookingEntity;
   event: EventEntity;
+}
+
+export interface PaginatedBookingsResult {
+  bookings: BookingWithEventEntity[];
+  pagination: PaginationMeta;
 }
 
 export interface IBookingRepository {
@@ -83,7 +184,25 @@ export interface IBookingRepository {
     tickets: number;
     now: Date;
   }): Promise<BookingEntity>;
+  createHoldAtomic?(input: {
+    userId: string;
+    eventId: string;
+    seatIds: string[];
+    idempotencyKey: string;
+    holdMinutes?: number;
+  }): Promise<BookingHoldResponse>;
+  releaseHoldAtomic?(input: { bookingId: string; userId: string }): Promise<BookingEntity>;
+  findBookingById?(input: {
+    bookingId: string;
+    userId: string;
+  }): Promise<BookingWithEventEntity | null>;
   listByUserId(userId: string): Promise<BookingWithEventEntity[]>;
+  listByUserIdPaginated?(input: {
+    userId: string;
+    page: number;
+    pageSize: number;
+    status?: BookingStatus;
+  }): Promise<PaginatedBookingsResult>;
   cancelBookingAtomic(input: {
     bookingId: string;
     userId: string;

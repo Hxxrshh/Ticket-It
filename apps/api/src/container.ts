@@ -6,6 +6,7 @@ import { AuthController } from './controllers/auth.controller.js';
 import { BookingController } from './controllers/booking.controller.js';
 import { EventController } from './controllers/event.controller.js';
 import { HealthController } from './controllers/health.controller.js';
+import { VenueController } from './controllers/venue.controller.js';
 import { getPool, pingDatabase } from './db/pool.js';
 import type {
   IBookingRepository,
@@ -15,16 +16,19 @@ import type {
   IPasswordHasher,
   ITokenService,
   IUserRepository,
+  IVenueRepository,
 } from './domain/ports.js';
-import { createAuthenticate } from './middleware/authenticate.js';
+import { createAuthenticate, createOptionalAuthenticate } from './middleware/authenticate.js';
 import { createRateLimiter } from './middleware/rate-limiter.js';
 import { createRequestLogger } from './middleware/request-logger.js';
 import { PgBookingRepository } from './repositories/pg-booking.repository.js';
 import { PgEventRepository } from './repositories/pg-event.repository.js';
 import { PgUserRepository } from './repositories/pg-user.repository.js';
+import { PgVenueRepository } from './repositories/pg-venue.repository.js';
 import { AuthService } from './services/auth.service.js';
 import { BookingService } from './services/booking.service.js';
 import { EventService } from './services/event.service.js';
+import { VenueService } from './services/venue.service.js';
 import { BcryptPasswordHasher, JwtTokenService } from './services/security.adapters.js';
 import { AppMetrics } from './telemetry/metrics.js';
 
@@ -45,7 +49,11 @@ export interface AppContainer {
   authController: AuthController;
   eventController: EventController;
   bookingController: BookingController;
+  venueController: VenueController;
+  venueRepository: IVenueRepository;
+  venueService: VenueService;
   authenticate: RequestHandler;
+  optionalAuthenticate: RequestHandler;
   metrics: AppMetrics;
   requestLogger: RequestHandler;
   authRateLimiter: RequestHandler;
@@ -59,6 +67,7 @@ export interface ContainerOverrides {
   userRepository?: IUserRepository;
   eventRepository?: IEventRepository;
   bookingRepository?: IBookingRepository;
+  venueRepository?: IVenueRepository;
   passwordHasher?: IPasswordHasher;
   tokenService?: ITokenService;
   authRateLimitMax?: number;
@@ -76,6 +85,7 @@ export function createContainer(overrides: ContainerOverrides = {}): AppContaine
   const userRepository = overrides.userRepository ?? new PgUserRepository(pool);
   const eventRepository = overrides.eventRepository ?? new PgEventRepository(pool);
   const bookingRepository = overrides.bookingRepository ?? new PgBookingRepository(pool);
+  const venueRepository = overrides.venueRepository ?? new PgVenueRepository(pool);
   const passwordHasher = overrides.passwordHasher ?? new BcryptPasswordHasher(10);
   const tokenService =
     overrides.tokenService ??
@@ -84,6 +94,7 @@ export function createContainer(overrides: ContainerOverrides = {}): AppContaine
   const authService = new AuthService(userRepository, passwordHasher, tokenService);
   const eventService = new EventService(eventRepository, clock);
   const bookingService = new BookingService(bookingRepository, clock);
+  const venueService = new VenueService(venueRepository);
 
   const metrics = new AppMetrics();
   const healthController = new HealthController(healthChecker, {
@@ -97,7 +108,9 @@ export function createContainer(overrides: ContainerOverrides = {}): AppContaine
   const authController = new AuthController(authService);
   const eventController = new EventController(eventService);
   const bookingController = new BookingController(bookingService, metrics);
+  const venueController = new VenueController(venueService);
   const authenticate = createAuthenticate(tokenService);
+  const optionalAuthenticate = createOptionalAuthenticate(tokenService);
   const requestLogger = createRequestLogger({ metrics });
   const authRateLimiter = createRateLimiter({
     windowMs: env.AUTH_RATE_LIMIT_WINDOW_MS,
@@ -112,16 +125,20 @@ export function createContainer(overrides: ContainerOverrides = {}): AppContaine
     userRepository,
     eventRepository,
     bookingRepository,
+    venueRepository,
     passwordHasher,
     tokenService,
     authService,
     eventService,
     bookingService,
+    venueService,
     healthController,
     authController,
     eventController,
     bookingController,
+    venueController,
     authenticate,
+    optionalAuthenticate,
     metrics,
     requestLogger,
     authRateLimiter,

@@ -56,7 +56,9 @@ export async function ensureTestSchema(): Promise<void> {
 export async function resetTestDb(): Promise<void> {
   await ensureTestSchema();
   const pool = getTestPool();
-  await pool.query('TRUNCATE TABLE bookings, events, users RESTART IDENTITY CASCADE');
+  await pool.query(
+    'TRUNCATE TABLE seat_reservations, event_seats, venue_seats, venue_sections, venues, bookings, events, users RESTART IDENTITY CASCADE',
+  );
 }
 
 export async function closeTestPool(): Promise<void> {

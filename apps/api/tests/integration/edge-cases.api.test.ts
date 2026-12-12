@@ -92,7 +92,7 @@ describe('Backend Edge Cases & Security Boundaries (real PostgreSQL)', () => {
       `Bearer ${wrongSecretToken}`,
       `Bearer ${tamperedToken}`,
     ]) {
-      const req = request(app).get('/api/events');
+      const req = request(app).get('/api/bookings/me');
       if (authHeader) req.set('Authorization', authHeader);
       const res = await req;
       expect(res.status).toBe(401);

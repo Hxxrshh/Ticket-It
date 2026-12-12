@@ -36,6 +36,11 @@ export const createEventSchema = z
     startsAt: validDateSchema,
     ticketPrice: nonNegativePriceSchema,
     seatsAvailable: nonNegativeIntSchema,
+    venueId: z.string().uuid('Invalid venueId').nullable().optional(),
+    description: z.string().trim().max(4000).optional(),
+    imageUrl: z.string().trim().url('imageUrl must be a valid URL').nullable().optional(),
+    status: z.enum(['draft', 'published', 'cancelled']).optional(),
+    currency: z.string().trim().min(3).max(8).optional(),
   })
   .strict();
 
@@ -48,6 +53,11 @@ export const updateEventSchema = z
     startsAt: validDateSchema.optional(),
     ticketPrice: nonNegativePriceSchema.optional(),
     seatsAvailable: nonNegativeIntSchema.optional(),
+    venueId: z.string().uuid('Invalid venueId').nullable().optional(),
+    description: z.string().trim().max(4000).optional(),
+    imageUrl: z.string().trim().url('imageUrl must be a valid URL').nullable().optional(),
+    status: z.enum(['draft', 'published', 'cancelled']).optional(),
+    currency: z.string().trim().min(3).max(8).optional(),
   })
   .strict()
   .refine((data) => Object.keys(data).length > 0, {
@@ -76,26 +86,39 @@ const optionalQueryDate = z.preprocess((val) => {
 
 const optionalQueryPrice = z.preprocess((val) => {
   if (typeof val !== 'string' || val.trim().length === 0) return undefined;
-  const num = Number(val);
-  return num;
+  return Number(val);
 }, z.number().finite().min(0, 'Price filter cannot be negative').optional());
+
+const optionalQueryBoolean = z.preprocess((val) => {
+  if (val === 'true' || val === true) return true;
+  if (val === 'false' || val === false) return false;
+  return undefined;
+}, z.boolean().optional());
 
 const paginationFields = {
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(12),
 };
 
-export const eventListQuerySchema = z.object(paginationFields);
+export const eventListQuerySchema = z.object({
+  ...paginationFields,
+  sort: z.enum(['soonest', 'price_asc', 'price_desc', 'seats_desc']).optional(),
+  includeAll: optionalQueryBoolean,
+});
 
 export const eventSearchQuerySchema = z
   .object({
     name: optionalQueryString,
     venue: optionalQueryString,
+    location: optionalQueryString,
     category: optionalQueryString,
     from: optionalQueryDate,
     to: optionalQueryDate,
     minPrice: optionalQueryPrice,
     maxPrice: optionalQueryPrice,
+    onlyAvailable: optionalQueryBoolean,
+    sort: z.enum(['soonest', 'price_asc', 'price_desc', 'seats_desc']).optional(),
+    includeAll: optionalQueryBoolean,
     ...paginationFields,
   })
   .refine((q) => !q.from || !q.to || q.from <= q.to, {

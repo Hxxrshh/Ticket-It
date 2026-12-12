@@ -1,6 +1,19 @@
 export type UserRole = 'customer' | 'admin';
 
-export type BookingStatus = 'confirmed' | 'cancelled';
+export type BookingStatus =
+  | 'pending_payment'
+  | 'confirmed'
+  | 'expired'
+  | 'payment_failed'
+  | 'cancelled'
+  | 'refund_pending'
+  | 'refunded';
+
+export type EventLifecycleStatus = 'draft' | 'published' | 'cancelled';
+
+export type ReservationStatus = 'held' | 'confirmed' | 'released';
+
+export type SeatAvailabilityStatus = 'available' | 'held' | 'sold';
 
 export interface User {
   id: string;
@@ -31,6 +44,64 @@ export interface AuthenticatedUser {
   role: UserRole;
 }
 
+export interface VenueEntity {
+  id: string;
+  name: string;
+  address: string;
+  city: string;
+  state: string;
+  country: string;
+  timezone: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface VenueDto {
+  id: string;
+  name: string;
+  address: string;
+  city: string;
+  state: string;
+  country: string;
+  timezone: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VenueSectionEntity {
+  id: string;
+  venueId: string;
+  name: string;
+  description: string;
+  sortOrder: number;
+}
+
+export interface VenueSeatEntity {
+  id: string;
+  sectionId: string;
+  rowLabel: string;
+  seatNumber: number;
+  seatLabel: string;
+  xPosition: number;
+  yPosition: number;
+  seatType: string;
+  isAccessible: boolean;
+}
+
+export interface VenueSectionWithSeatsDto {
+  id: string;
+  venueId: string;
+  name: string;
+  description: string;
+  sortOrder: number;
+  seats: VenueSeatEntity[];
+}
+
+export interface VenueLayoutDto {
+  venue: VenueDto;
+  sections: VenueSectionWithSeatsDto[];
+}
+
 export interface EventEntity {
   id: string;
   eventCode: string;
@@ -40,6 +111,11 @@ export interface EventEntity {
   startsAt: Date;
   ticketPrice: number;
   seatsAvailable: number;
+  venueId?: string | null;
+  description?: string;
+  imageUrl?: string | null;
+  status?: EventLifecycleStatus;
+  currency?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -53,8 +129,48 @@ export interface EventDto {
   startsAt: string;
   ticketPrice: number;
   seatsAvailable: number;
+  venueId: string | null;
+  description: string;
+  imageUrl: string | null;
+  status: EventLifecycleStatus;
+  currency: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface EventSectionSummaryDto {
+  sectionName: string;
+  price: number;
+  currency: string;
+  totalSeats: number;
+  availableSeats: number;
+}
+
+export interface EventDetailDto {
+  event: EventDto;
+  venueDetails: VenueDto | null;
+  sections: EventSectionSummaryDto[];
+  totalAssignedSeats: number;
+  availableAssignedSeats: number;
+  startingPrice: number;
+}
+
+export interface EventSeatDto {
+  id: string;
+  eventId: string;
+  venueSeatId: string | null;
+  sectionName: string;
+  rowLabel: string;
+  seatNumber: number;
+  seatLabel: string;
+  xPosition: number;
+  yPosition: number;
+  seatType: string;
+  isAccessible: boolean;
+  price: number;
+  currency: string;
+  status: SeatAvailabilityStatus;
+  heldExpiresAt: string | null;
 }
 
 export interface PaginationMeta {
@@ -69,6 +185,17 @@ export interface PaginatedEvents {
   pagination: PaginationMeta;
 }
 
+export interface BookingSeatDto {
+  eventSeatId: string;
+  sectionName: string;
+  rowLabel: string;
+  seatNumber: number;
+  seatLabel: string;
+  price: number;
+  currency: string;
+  reservationStatus: ReservationStatus;
+}
+
 export interface BookingEntity {
   id: string;
   userId: string;
@@ -77,8 +204,15 @@ export interface BookingEntity {
   unitPriceAtBooking: number;
   totalPrice: number;
   status: BookingStatus;
+  bookingStatus?: BookingStatus;
+  totalAmount?: number;
+  currency?: string;
+  expiresAt?: Date | null;
+  idempotencyKey?: string | null;
   bookedAt: Date;
   cancelledAt: Date | null;
+  updatedAt?: Date;
+  seats?: BookingSeatDto[];
 }
 
 export interface BookingDto {
@@ -89,12 +223,28 @@ export interface BookingDto {
   unitPriceAtBooking: number;
   totalPrice: number;
   status: BookingStatus;
+  bookingStatus: BookingStatus;
+  totalAmount: number;
+  currency: string;
+  expiresAt: string | null;
+  idempotencyKey: string | null;
   bookedAt: string;
   cancelledAt: string | null;
+  updatedAt: string;
+  seats: BookingSeatDto[];
 }
 
 export interface BookingWithEventDto extends BookingDto {
   event: EventDto;
+}
+
+export interface BookingHoldResponse {
+  bookingId: string;
+  status: BookingStatus;
+  seats: BookingSeatDto[];
+  totalAmount: number;
+  currency: string;
+  expiresAt: string;
 }
 
 export function normalizeEmail(email: string): string {
@@ -115,6 +265,20 @@ export function toSafeUser(user: User): SafeUser {
   };
 }
 
+export function toVenueDto(venue: VenueEntity): VenueDto {
+  return {
+    id: venue.id,
+    name: venue.name,
+    address: venue.address,
+    city: venue.city,
+    state: venue.state,
+    country: venue.country,
+    timezone: venue.timezone,
+    createdAt: venue.createdAt.toISOString(),
+    updatedAt: venue.updatedAt.toISOString(),
+  };
+}
+
 export function toEventDto(event: EventEntity): EventDto {
   return {
     id: event.id,
@@ -125,12 +289,18 @@ export function toEventDto(event: EventEntity): EventDto {
     startsAt: event.startsAt.toISOString(),
     ticketPrice: event.ticketPrice,
     seatsAvailable: event.seatsAvailable,
+    venueId: event.venueId ?? null,
+    description: event.description ?? '',
+    imageUrl: event.imageUrl ?? null,
+    status: event.status ?? 'published',
+    currency: event.currency ?? 'INR',
     createdAt: event.createdAt.toISOString(),
     updatedAt: event.updatedAt.toISOString(),
   };
 }
 
 export function toBookingDto(booking: BookingEntity): BookingDto {
+  const lifecycle = booking.bookingStatus ?? booking.status;
   return {
     id: booking.id,
     userId: booking.userId,
@@ -139,7 +309,14 @@ export function toBookingDto(booking: BookingEntity): BookingDto {
     unitPriceAtBooking: booking.unitPriceAtBooking,
     totalPrice: booking.totalPrice,
     status: booking.status,
+    bookingStatus: lifecycle,
+    totalAmount: booking.totalAmount ?? booking.totalPrice,
+    currency: booking.currency ?? 'INR',
+    expiresAt: booking.expiresAt ? booking.expiresAt.toISOString() : null,
+    idempotencyKey: booking.idempotencyKey ?? null,
     bookedAt: booking.bookedAt.toISOString(),
     cancelledAt: booking.cancelledAt ? booking.cancelledAt.toISOString() : null,
+    updatedAt: (booking.updatedAt ?? booking.bookedAt).toISOString(),
+    seats: booking.seats ?? [],
   };
 }

@@ -1,0 +1,54 @@
+import { Router, type RequestHandler } from 'express';
+import type { EventController } from '../controllers/event.controller.js';
+import type { VenueController } from '../controllers/venue.controller.js';
+import { authorize } from '../middleware/authorize.js';
+import { validate } from '../middleware/validate.js';
+import { uuidParamSchema } from '../validators/common.schemas.js';
+import {
+  allocateSeatsSchema,
+  bulkSeatsSchema,
+  createSectionSchema,
+  createVenueSchema,
+  updateVenueSchema,
+} from '../validators/venue.schemas.js';
+
+export function createAdminRouter(deps: {
+  venueController: VenueController;
+  eventController: EventController;
+  authenticate: RequestHandler;
+}): Router {
+  const router = Router();
+
+  router.use(deps.authenticate, authorize('admin'));
+
+  router.post('/venues', validate({ body: createVenueSchema }), deps.venueController.create);
+  router.get('/venues', deps.venueController.list);
+  router.get('/venues/:id', validate({ params: uuidParamSchema }), deps.venueController.getById);
+  router.put(
+    '/venues/:id',
+    validate({ params: uuidParamSchema, body: updateVenueSchema }),
+    deps.venueController.update,
+  );
+  router.post(
+    '/venues/:id/sections',
+    validate({ params: uuidParamSchema, body: createSectionSchema }),
+    deps.venueController.createSection,
+  );
+  router.post(
+    '/venues/:id/seats/bulk',
+    validate({ params: uuidParamSchema, body: bulkSeatsSchema }),
+    deps.venueController.bulkCreateSeats,
+  );
+  router.get(
+    '/venues/:id/layout',
+    validate({ params: uuidParamSchema }),
+    deps.venueController.getLayout,
+  );
+  router.post(
+    '/events/:id/allocate-seats',
+    validate({ params: uuidParamSchema, body: allocateSeatsSchema }),
+    deps.eventController.allocateSeats,
+  );
+
+  return router;
+}

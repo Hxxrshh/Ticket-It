@@ -105,6 +105,128 @@ export async function seedDatabase(
       );
       seededEvents += res.rowCount ?? 0;
     }
+
+    // Seed an idempotent assigned-seating venue and allocate seats to Midnight Synthwave Live
+    const existingVenue = await pool.query<{ id: string }>(
+      `SELECT id FROM venues WHERE name = 'Grand Lyric Theater' LIMIT 1`,
+    );
+    let venueId = existingVenue.rows[0]?.id;
+    if (!venueId) {
+      const vRes = await pool.query<{ id: string }>(
+        `INSERT INTO venues (name, address, city, state, country, timezone)
+         VALUES ('Grand Lyric Theater', '42 Symphony Blvd', 'Bengaluru', 'KA', 'India', 'Asia/Kolkata')
+         RETURNING id`,
+      );
+      venueId = vRes.rows[0].id;
+
+      const secSpecs = [
+        { name: 'VIP', desc: 'Front row stage-side lounge', order: 1, rows: ['A', 'B'], cols: 6, yBase: 0, accessibleRow: 'A' },
+        { name: 'Gold', desc: 'Center orchestra seating', order: 2, rows: ['C', 'D'], cols: 8, yBase: 110, accessibleRow: '' },
+        { name: 'Balcony', desc: 'Elevated panoramic tier', order: 3, rows: ['E', 'F'], cols: 8, yBase: 220, accessibleRow: '' },
+      ];
+
+      for (const spec of secSpecs) {
+        const sRes = await pool.query<{ id: string }>(
+          `INSERT INTO venue_sections (venue_id, name, description, sort_order)
+           VALUES ($1, $2, $3, $4)
+           ON CONFLICT (venue_id, name) DO UPDATE SET description = EXCLUDED.description
+           RETURNING id`,
+          [venueId, spec.name, spec.desc, spec.order],
+        );
+        const sectionId = sRes.rows[0].id;
+
+        for (let rIdx = 0; rIdx < spec.rows.length; rIdx += 1) {
+          const rowLabel = spec.rows[rIdx];
+          for (let col = 1; col <= spec.cols; col += 1) {
+            const isAccessible = spec.accessibleRow === rowLabel && (col === 1 || col === spec.cols);
+            await pool.query(
+              `INSERT INTO venue_seats (section_id, row_label, seat_number, seat_label, x_position, y_position, seat_type, is_accessible)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+               ON CONFLICT (section_id, row_label, seat_number) DO NOTHING`,
+              [
+                sectionId,
+                rowLabel,
+                col,
+                `${rowLabel}-${col}`,
+                (col - 1) * 44,
+                spec.yBase + rIdx * 44,
+                isAccessible ? 'accessible' : 'standard',
+                isAccessible,
+              ],
+            );
+          }
+        }
+      }
+    }
+
+    const musicEv = await pool.query<{ id: string }>(
+      `SELECT id FROM events WHERE event_code = 'TKT-MUSIC-101' LIMIT 1`,
+    );
+    if (musicEv.rows[0]) {
+      const musicId = musicEv.rows[0].id;
+      const allocatedCount = await pool.query<{ count: string }>(
+        `SELECT COUNT(*)::text AS count FROM event_seats WHERE event_id = $1`,
+        [musicId],
+      );
+      if (Number(allocatedCount.rows[0]?.count ?? 0) === 0) {
+        const vSeats = await pool.query<{
+          id: string;
+          section_name: string;
+          row_label: string;
+          seat_number: number;
+          seat_label: string;
+          x_position: number;
+          y_position: number;
+          seat_type: string;
+          is_accessible: boolean;
+        }>(
+          `SELECT vs.id, sec.name AS section_name, vs.row_label, vs.seat_number, vs.seat_label,
+                  vs.x_position, vs.y_position, vs.seat_type, vs.is_accessible
+           FROM venue_seats vs
+           JOIN venue_sections sec ON sec.id = vs.section_id
+           WHERE sec.venue_id = $1`,
+          [venueId],
+        );
+
+        for (const vs of vSeats.rows) {
+          const price = vs.section_name === 'VIP' ? 2499 : vs.section_name === 'Gold' ? 1499 : 899;
+          await pool.query(
+            `INSERT INTO event_seats (
+               event_id, venue_seat_id, section_name_snapshot, row_label_snapshot,
+               seat_number_snapshot, seat_label_snapshot, x_position_snapshot,
+               y_position_snapshot, seat_type_snapshot, is_accessible_snapshot,
+               price, currency
+             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'INR')
+             ON CONFLICT (event_id, venue_seat_id) DO NOTHING`,
+            [
+              musicId,
+              vs.id,
+              vs.section_name,
+              vs.row_label,
+              vs.seat_number,
+              vs.seat_label,
+              vs.x_position,
+              vs.y_position,
+              vs.seat_type,
+              vs.is_accessible,
+              price,
+            ],
+          );
+        }
+
+        await pool.query(
+          `UPDATE events
+           SET venue_id = $1,
+               venue = 'Grand Lyric Theater',
+               description = 'Headline analog synthwave live concert featuring tiered VIP lounge, center orchestra, and panoramic balcony seating.',
+               seats_available = $2,
+               ticket_price = 899,
+               currency = 'INR'
+           WHERE id = $3`,
+          [venueId, vSeats.rows.length, musicId],
+        );
+      }
+    }
   }
 
   return {
