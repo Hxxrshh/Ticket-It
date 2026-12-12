@@ -191,6 +191,7 @@ export interface EventSearchParams {
   onlyAvailable?: boolean;
   sort?: 'soonest' | 'price_asc' | 'price_desc' | 'seats_desc';
   includeAll?: boolean;
+  includePast?: boolean;
   page?: number;
   pageSize?: number;
 }

@@ -6,6 +6,7 @@ import { AuthController } from './controllers/auth.controller.js';
 import { BookingController } from './controllers/booking.controller.js';
 import { EventController } from './controllers/event.controller.js';
 import { HealthController } from './controllers/health.controller.js';
+import { PaymentController } from './controllers/payment.controller.js';
 import { VenueController } from './controllers/venue.controller.js';
 import { getPool, pingDatabase } from './db/pool.js';
 import type {
@@ -23,11 +24,14 @@ import { createRateLimiter } from './middleware/rate-limiter.js';
 import { createRequestLogger } from './middleware/request-logger.js';
 import { PgBookingRepository } from './repositories/pg-booking.repository.js';
 import { PgEventRepository } from './repositories/pg-event.repository.js';
+import { PgPaymentRepository } from './repositories/pg-payment.repository.js';
 import { PgUserRepository } from './repositories/pg-user.repository.js';
 import { PgVenueRepository } from './repositories/pg-venue.repository.js';
 import { AuthService } from './services/auth.service.js';
 import { BookingService } from './services/booking.service.js';
 import { EventService } from './services/event.service.js';
+import { PaymentService } from './services/payment.service.js';
+import { RazorpayPaymentGateway, type IPaymentGateway } from './services/razorpay.gateway.js';
 import { VenueService } from './services/venue.service.js';
 import { BcryptPasswordHasher, JwtTokenService } from './services/security.adapters.js';
 import { AppMetrics } from './telemetry/metrics.js';
@@ -49,9 +53,12 @@ export interface AppContainer {
   authController: AuthController;
   eventController: EventController;
   bookingController: BookingController;
+  paymentController: PaymentController;
   venueController: VenueController;
   venueRepository: IVenueRepository;
   venueService: VenueService;
+  paymentService: PaymentService;
+  paymentGateway: IPaymentGateway;
   authenticate: RequestHandler;
   optionalAuthenticate: RequestHandler;
   metrics: AppMetrics;
@@ -70,6 +77,7 @@ export interface ContainerOverrides {
   venueRepository?: IVenueRepository;
   passwordHasher?: IPasswordHasher;
   tokenService?: ITokenService;
+  paymentGateway?: IPaymentGateway;
   authRateLimitMax?: number;
 }
 
@@ -95,6 +103,15 @@ export function createContainer(overrides: ContainerOverrides = {}): AppContaine
   const eventService = new EventService(eventRepository, clock);
   const bookingService = new BookingService(bookingRepository, clock);
   const venueService = new VenueService(venueRepository);
+  const paymentRepository = new PgPaymentRepository(pool);
+  const paymentGateway: IPaymentGateway =
+    overrides.paymentGateway ??
+    new RazorpayPaymentGateway({
+      keyId: env.RAZORPAY_KEY_ID,
+      keySecret: env.RAZORPAY_KEY_SECRET,
+      webhookSecret: env.RAZORPAY_WEBHOOK_SECRET,
+    });
+  const paymentService = new PaymentService(paymentRepository, paymentGateway);
 
   const metrics = new AppMetrics();
   const healthController = new HealthController(healthChecker, {
@@ -108,6 +125,7 @@ export function createContainer(overrides: ContainerOverrides = {}): AppContaine
   const authController = new AuthController(authService);
   const eventController = new EventController(eventService);
   const bookingController = new BookingController(bookingService, metrics);
+  const paymentController = new PaymentController(paymentService);
   const venueController = new VenueController(venueService);
   const authenticate = createAuthenticate(tokenService);
   const optionalAuthenticate = createOptionalAuthenticate(tokenService);
@@ -136,7 +154,10 @@ export function createContainer(overrides: ContainerOverrides = {}): AppContaine
     authController,
     eventController,
     bookingController,
+    paymentController,
     venueController,
+    paymentService,
+    paymentGateway,
     authenticate,
     optionalAuthenticate,
     metrics,

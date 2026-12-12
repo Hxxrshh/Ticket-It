@@ -5,7 +5,6 @@ import type { EventDto } from '../types/api';
 import {
   formatCurrency,
   formatFullDateTime,
-  formatMoney,
   getCalendarParts,
   getCategoryTheme,
 } from '../utils/format';
@@ -160,10 +159,8 @@ export function EventCard({ event, nowMs, index = 0, onBookClick }: EventCardPro
               </div>
               <div className="font-display text-xl font-bold text-slate-950">
                 {event.ticketPrice === 0
-                  ? 'Free ($0.00)'
-                  : event.venueId
-                    ? formatCurrency(event.ticketPrice, event.currency || 'INR')
-                    : formatMoney(event.ticketPrice)}
+                  ? `Free (${formatCurrency(0, event.currency || 'INR')})`
+                  : formatCurrency(event.ticketPrice, event.currency || 'INR')}
               </div>
             </div>
 

@@ -1,6 +1,6 @@
 import { Activity, Flame, Layers, Ticket } from 'lucide-react';
 import type { EventDto } from '../types/api';
-import { formatMoney, getCategoryTheme } from '../utils/format';
+import { formatCurrency, getCategoryTheme } from '../utils/format';
 
 interface AnalyticsStripProps {
   events: EventDto[];
@@ -59,7 +59,9 @@ export function AnalyticsStrip({
         </div>
         <div className="mt-2.5 flex items-center gap-2 text-xs text-slate-600">
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 font-semibold text-slate-800">
-            {events.length > 0 ? `${formatMoney(minPrice)} – ${formatMoney(maxPrice)}` : 'No active range'}
+            {events.length > 0
+              ? `${formatCurrency(minPrice, events[0]?.currency || 'INR')} – ${formatCurrency(maxPrice, events[0]?.currency || 'INR')}`
+              : 'No active range'}
           </span>
         </div>
       </div>

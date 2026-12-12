@@ -308,7 +308,15 @@ Errors:
 
 ### `GET /api/events` & `GET /api/events/search`
 
-Publicly accessible without authentication (`published` events by default; admins may pass `includeAll=true`). Supports `name`, `venue`, `location`, `category`, `from`, `to`, `minPrice`, `maxPrice`, `onlyAvailable`, `sort`, `page`, and `pageSize`.
+Publicly accessible without authentication (`published` events by default; admins may pass `includeAll=true`). Both exclude past events (`starts_at >= NOW()`) by default; pass `includePast=true` to `GET /api/events/search` to query past events explicitly. Supports `name`, `venue`, `location`, `category`, `from`, `to`, `minPrice`, `maxPrice`, `onlyAvailable`, `sort`, `page`, and `pageSize`.
+
+---
+
+## Payments (Razorpay Sandbox & Signature/Webhook Verification)
+
+- `POST /api/payments/orders` (Authenticated owner) — Creates a server-side payment order for an active, unexpired `pending_payment` hold (`503 PAYMENT_PROVIDER_NOT_CONFIGURED` if Razorpay credentials are unset).
+- `POST /api/payments/verify` (Authenticated owner) — Verifies Razorpay HMAC-SHA256 signature (`orderId|paymentId`) and atomically confirms the booking & `seat_reservations` if the hold is still active (`409 HOLD_EXPIRED` + `refund_pending` if hold already expired).
+- `POST /api/payments/webhook` — Verifies `x-razorpay-signature` against raw request body and processes `payment.captured` / `order.paid` / `payment.failed` idempotently.
 
 ### `GET /api/events/:id`
 

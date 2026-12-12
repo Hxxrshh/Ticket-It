@@ -153,7 +153,7 @@ test.describe('Phase 1 — Public Discovery & Assigned Seating E2E', () => {
     await page.getByRole('button', { name: /Hold 1 Seat \(5 min\)/i }).click();
 
     await expect(page.getByTestId('hold-countdown')).toBeVisible({ timeout: 8_000 });
-    await expect(page.getByText(/live payment checkout will be enabled in phase 2/i)).toBeVisible();
+    await expect(page.getByRole('button', { name: /proceed to payment/i })).toBeVisible();
 
     // 4. Another customer trying to hold the same seat via API gets 409 Conflict
     const seatsFetch = await request.get(`${E2E_API_URL}/api/events/${eventId}/seats`);

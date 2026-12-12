@@ -2,16 +2,19 @@ import { Router, type RequestHandler } from 'express';
 import type { AuthController } from '../controllers/auth.controller.js';
 import type { BookingController } from '../controllers/booking.controller.js';
 import type { EventController } from '../controllers/event.controller.js';
+import type { PaymentController } from '../controllers/payment.controller.js';
 import type { VenueController } from '../controllers/venue.controller.js';
 import { createAdminRouter } from './admin.routes.js';
 import { createAuthRouter } from './auth.routes.js';
 import { createBookingRouter } from './booking.routes.js';
 import { createEventRouter } from './event.routes.js';
+import { createPaymentRouter } from './payment.routes.js';
 
 export interface ApiRouterDeps {
   authController: AuthController;
   eventController: EventController;
   bookingController: BookingController;
+  paymentController?: PaymentController;
   venueController?: VenueController;
   authenticate: RequestHandler;
   optionalAuthenticate?: RequestHandler;
@@ -38,6 +41,15 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
       authenticate: deps.authenticate,
     }),
   );
+  if (deps.paymentController) {
+    router.use(
+      '/payments',
+      createPaymentRouter({
+        paymentController: deps.paymentController,
+        authenticate: deps.authenticate,
+      }),
+    );
+  }
   if (deps.venueController) {
     router.use(
       '/admin',

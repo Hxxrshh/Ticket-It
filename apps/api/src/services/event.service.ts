@@ -60,7 +60,10 @@ export class EventService {
   }
 
   async searchEvents(filters: EventSearchFilters): Promise<PaginatedEvents> {
-    const result = await this.eventRepository.search(filters);
+    const result = await this.eventRepository.search({
+      ...filters,
+      now: filters.now ?? this.clock.now(),
+    });
     return {
       events: result.events.map(toEventDto),
       pagination: result.pagination,

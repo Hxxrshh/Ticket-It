@@ -11,8 +11,8 @@ import { useResource } from '../hooks/useResource';
 import type { EventDto, EventLifecycleStatus } from '../types/api';
 import {
   QUICK_CATEGORIES,
+  formatCurrency,
   formatFullDateTime,
-  formatMoney,
   toDateTimeLocalValue,
 } from '../utils/format';
 
@@ -528,7 +528,9 @@ export function AdminPage({ onNotify }: AdminPageProps) {
 
                   <p className="text-sm text-slate-600 break-words">
                     {ev.venue} • {formatFullDateTime(ev.startsAt)} •{' '}
-                    <strong className="text-slate-950">{formatMoney(ev.ticketPrice)}</strong>
+                    <strong className="text-slate-950">
+                      {formatCurrency(ev.ticketPrice, ev.currency || 'INR')}
+                    </strong>
                   </p>
                 </div>
 
@@ -729,7 +731,7 @@ export function AdminPage({ onNotify }: AdminPageProps) {
                     htmlFor="admin-event-price"
                     className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1"
                   >
-                    Ticket Price ($)
+                    Ticket Price ({editingEvent?.currency || 'INR'})
                   </label>
                   <input
                     id="admin-event-price"

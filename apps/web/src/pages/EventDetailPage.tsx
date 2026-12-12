@@ -23,10 +23,10 @@ import type { BookingDto, BookingHoldResponse, EventSeatDto } from '../types/api
 import {
   formatCurrency,
   formatFullDateTime,
-  formatMoney,
   formatRemainingTime,
   getCategoryTheme,
 } from '../utils/format';
+import { startServerBackedCheckout } from '../utils/checkout';
 
 interface EventDetailPageProps {
   onNotify: (type: 'success' | 'error', text: string) => void;
@@ -60,6 +60,8 @@ export function EventDetailPage({ onNotify }: EventDetailPageProps) {
   const [holdSubmitting, setHoldSubmitting] = useState(false);
   const [holdError, setHoldError] = useState<string | null>(null);
   const [activeHold, setActiveHold] = useState<BookingHoldResponse | null>(null);
+  const [checkoutSubmitting, setCheckoutSubmitting] = useState(false);
+  const [confirmedHoldBooking, setConfirmedHoldBooking] = useState<BookingDto | null>(null);
   const [expiredNotice, setExpiredNotice] = useState<string | null>(null);
   const [releasingHold, setReleasingHold] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -349,8 +351,8 @@ export function EventDetailPage({ onNotify }: EventDetailPageProps) {
                   {hasAssignedSeating
                     ? formatCurrency(detail.startingPrice, event.currency || 'INR')
                     : event.ticketPrice === 0
-                      ? 'Free ($0.00)'
-                      : formatMoney(event.ticketPrice)}
+                      ? `Free (${formatCurrency(0, event.currency || 'INR')})`
+                      : formatCurrency(event.ticketPrice, event.currency || 'INR')}
                 </div>
               </div>
               <div>
@@ -507,12 +509,47 @@ export function EventDetailPage({ onNotify }: EventDetailPageProps) {
                   <CheckCircle2 className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
                   <span>
                     Seats are locked in PostgreSQL until{' '}
-                    <strong>{formatFullDateTime(activeHold.expiresAt)}</strong>. Live payment
-                    checkout will be enabled in Phase 2.
+                    <strong>{formatFullDateTime(activeHold.expiresAt)}</strong>. Confirm payment
+                    before the hold expires.
                   </span>
                 </div>
 
+                {confirmedHoldBooking && (
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-xs text-emerald-950 font-semibold">
+                    Payment verified &amp; booking confirmed! Reference: {confirmedHoldBooking.id}
+                  </div>
+                )}
+
                 <div className="flex flex-col gap-2">
+                  {!confirmedHoldBooking && (
+                    <button
+                      type="button"
+                      disabled={checkoutSubmitting}
+                      onClick={() => {
+                        if (!token || !activeHold) return;
+                        setHoldError(null);
+                        setCheckoutSubmitting(true);
+                        void startServerBackedCheckout({
+                          token,
+                          bookingId: activeHold.bookingId,
+                          eventName: event.name,
+                          onConfirmed: (confirmed) => {
+                            setConfirmedHoldBooking(confirmed);
+                            setCheckoutSubmitting(false);
+                            onNotify('success', `Booking confirmed for ${event.name}!`);
+                            void refetch();
+                          },
+                          onError: (msg) => {
+                            setHoldError(msg);
+                            setCheckoutSubmitting(false);
+                          },
+                        });
+                      }}
+                      className="w-full py-2.5 px-4 rounded-xl border-2 border-slate-900 bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-700 cursor-pointer disabled:opacity-50"
+                    >
+                      {checkoutSubmitting ? 'Starting Checkout...' : 'Proceed to Payment'}
+                    </button>
+                  )}
                   <Link
                     to="/my-bookings"
                     className="w-full py-2.5 px-4 rounded-xl border-2 border-slate-900 bg-slate-900 text-white text-sm font-bold text-center hover:bg-slate-800"

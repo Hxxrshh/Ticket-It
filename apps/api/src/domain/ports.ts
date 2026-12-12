@@ -77,6 +77,8 @@ export interface EventSearchFilters {
   onlyAvailable?: boolean;
   sort?: EventSortOption;
   includeAll?: boolean;
+  includePast?: boolean;
+  now?: Date;
   page: number;
   pageSize: number;
 }

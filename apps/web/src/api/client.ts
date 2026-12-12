@@ -146,6 +146,7 @@ export const apiClient = {
         onlyAvailable: params.onlyAvailable,
         sort: params.sort,
         includeAll: params.includeAll,
+        includePast: params.includePast,
         page: params.page,
         pageSize: params.pageSize,
       },
@@ -218,6 +219,30 @@ export const apiClient = {
 
   cancelBooking(token: string, bookingId: string): Promise<{ booking: BookingDto }> {
     return request(`/bookings/${bookingId}/cancel`, { method: 'POST', token });
+  },
+
+  createPaymentOrder(
+    token: string,
+    payload: { bookingId: string; idempotencyKey?: string },
+  ): Promise<{
+    order: {
+      orderId: string;
+      bookingId: string;
+      provider: string;
+      amount: number;
+      currency: string;
+      keyId: string | null;
+      status: string;
+    };
+  }> {
+    return request('/payments/orders', { method: 'POST', token, body: payload });
+  },
+
+  verifyPayment(
+    token: string,
+    payload: { bookingId: string; orderId: string; paymentId: string; signature: string },
+  ): Promise<{ booking: BookingDto; idempotentReplay: boolean }> {
+    return request('/payments/verify', { method: 'POST', token, body: payload });
   },
 
   listVenues(token: string): Promise<{ venues: VenueDto[] }> {

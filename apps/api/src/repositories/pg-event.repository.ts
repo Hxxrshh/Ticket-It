@@ -190,6 +190,20 @@ export class PgEventRepository implements IEventRepository {
   }
 
   async update(id: string, input: UpdateEventRecord): Promise<EventEntity> {
+    if (input.seatsAvailable !== undefined) {
+      const assignedCheck = await this.pool.query<{ is_assigned: boolean }>(
+        `SELECT (e.venue_id IS NOT NULL OR EXISTS(SELECT 1 FROM event_seats es WHERE es.event_id = e.id)) AS is_assigned
+         FROM events e WHERE e.id = $1 LIMIT 1`,
+        [id],
+      );
+      if (assignedCheck.rows[0]?.is_assigned) {
+        throw new ConflictError(
+          'Cannot manually edit seatsAvailable for an assigned-seat event; manage seats via venue allocation',
+          'ASSIGNED_SEATING_MANAGED',
+        );
+      }
+    }
+
     const sets: string[] = [];
     const params: unknown[] = [];
 
@@ -266,17 +280,34 @@ export class PgEventRepository implements IEventRepository {
   }
 
   async addSeats(id: string, seats: number): Promise<EventEntity> {
-    const res = await this.pool.query<EventRow>(
-      `UPDATE events
-       SET seats_available = seats_available + $1, updated_at = NOW()
-       WHERE id = $2
-       RETURNING ${RETURNING_EVENT_COLUMNS}`,
-      [seats, id],
-    );
-    if (res.rows.length === 0) {
-      throw new NotFoundError('Event not found', 'EVENT_NOT_FOUND');
-    }
-    return mapEventRow(res.rows[0]);
+    return withTransaction(this.pool, async (client) => {
+      const lockRes = await client.query<{ id: string; is_assigned: boolean }>(
+        `SELECT e.id,
+                (e.venue_id IS NOT NULL OR EXISTS(SELECT 1 FROM event_seats es WHERE es.event_id = e.id)) AS is_assigned
+         FROM events e
+         WHERE e.id = $1
+         FOR UPDATE`,
+        [id],
+      );
+      if (lockRes.rows.length === 0) {
+        throw new NotFoundError('Event not found', 'EVENT_NOT_FOUND');
+      }
+      if (lockRes.rows[0].is_assigned) {
+        throw new ConflictError(
+          'Cannot manually add seats to an assigned-seat event; manage seats via venue allocation',
+          'ASSIGNED_SEATING_MANAGED',
+        );
+      }
+
+      const res = await client.query<EventRow>(
+        `UPDATE events
+         SET seats_available = seats_available + $1, updated_at = NOW()
+         WHERE id = $2
+         RETURNING ${RETURNING_EVENT_COLUMNS}`,
+        [seats, id],
+      );
+      return mapEventRow(res.rows[0]);
+    });
   }
 
   async listUpcoming(
@@ -302,6 +333,10 @@ export class PgEventRepository implements IEventRepository {
     const conditions: string[] = [];
     const params: unknown[] = [];
 
+    if (!filters.includePast) {
+      params.push(filters.now ?? new Date());
+      conditions.push(`e.starts_at >= $${params.length}`);
+    }
     if (!filters.includeAll) {
       conditions.push(`e.status = 'published'`);
     }
@@ -375,6 +410,23 @@ export class PgEventRepository implements IEventRepository {
         throw new NotFoundError('Venue not found', 'VENUE_NOT_FOUND');
       }
 
+      // Guard against converting events with active general-admission bookings
+      const gaRes = await client.query<{ id: string }>(
+        `SELECT b.id
+         FROM bookings b
+         WHERE b.event_id = $1
+           AND b.booking_status IN ('confirmed', 'pending_payment')
+           AND NOT EXISTS (SELECT 1 FROM seat_reservations sr WHERE sr.booking_id = b.id)
+         LIMIT 1`,
+        [eventId],
+      );
+      if (gaRes.rows.length > 0) {
+        throw new ConflictError(
+          'Cannot allocate assigned seats to an event with active general-admission bookings',
+          'EVENT_HAS_GENERAL_BOOKINGS',
+        );
+      }
+
       // Guard against overwriting seats that have active holds or confirmed reservations
       const activeRes = await client.query<{ id: string }>(
         `SELECT sr.id
@@ -389,6 +441,31 @@ export class PgEventRepository implements IEventRepository {
           'Cannot reallocate seats while active holds or confirmed reservations exist for this event',
           'SEATS_HAVE_ACTIVE_RESERVATIONS',
         );
+      }
+
+      const eventCurrency = (evRes.rows[0].currency ?? 'INR').toUpperCase();
+      const targetCurrency = (input.currency ?? eventCurrency).toUpperCase();
+
+      if (targetCurrency !== eventCurrency) {
+        const existingBookings = await client.query<{ id: string }>(
+          'SELECT id FROM bookings WHERE event_id = $1 LIMIT 1',
+          [eventId],
+        );
+        if (existingBookings.rows.length > 0) {
+          throw new ConflictError(
+            'Cannot change event currency after bookings exist',
+            'CURRENCY_MISMATCH',
+          );
+        }
+      }
+
+      for (const sp of input.sectionPrices) {
+        if (sp.currency && sp.currency.toUpperCase() !== targetCurrency) {
+          throw new ValidationError(
+            `All section prices must match the event currency (${targetCurrency})`,
+            'CURRENCY_MISMATCH',
+          );
+        }
       }
 
       // Remove any historical unreserved event_seats before clean allocation
@@ -425,7 +502,7 @@ export class PgEventRepository implements IEventRepository {
         );
       }
 
-      const defaultCurrency = input.currency ?? evRes.rows[0].currency ?? 'INR';
+      const defaultCurrency = targetCurrency;
       const values: unknown[] = [];
       const placeholders: string[] = [];
       let minPrice = Number.POSITIVE_INFINITY;
@@ -433,7 +510,7 @@ export class PgEventRepository implements IEventRepository {
       for (const s of seatsRes.rows) {
         const sp = priceMap.get(s.section_id);
         if (!sp) continue;
-        const curr = sp.currency ?? defaultCurrency;
+        const curr = defaultCurrency;
         if (sp.price < minPrice) minPrice = sp.price;
         const base = values.length;
         values.push(

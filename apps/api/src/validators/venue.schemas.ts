@@ -51,14 +51,24 @@ export const bulkSeatsSchema = z
 export const allocateSeatsSchema = z
   .object({
     venueId: z.string().uuid('Invalid venueId'),
-    currency: z.string().trim().min(3).max(8).optional(),
+    currency: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z]{3}$/, 'currency must be a 3-letter ISO code')
+      .optional(),
     sectionPrices: z
       .array(
         z
           .object({
             sectionId: z.string().uuid('Invalid sectionId'),
             price: z.number().finite().min(0, 'price cannot be negative'),
-            currency: z.string().trim().min(3).max(8).optional(),
+            currency: z
+              .string()
+              .trim()
+              .toUpperCase()
+              .regex(/^[A-Z]{3}$/, 'currency must be a 3-letter ISO code')
+              .optional(),
           })
           .strict(),
       )

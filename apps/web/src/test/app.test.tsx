@@ -45,6 +45,7 @@ const baseEvent: EventDto = {
   category: 'Music',
   startsAt: new Date(Date.now() + 86_400_000).toISOString(),
   ticketPrice: 45.5,
+  currency: 'USD',
   seatsAvailable: 12,
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
@@ -235,12 +236,14 @@ describe('Frontend component tests', () => {
     await waitFor(() => expect(screen.getByText('Synthwave Live')).toBeInTheDocument());
     expect(screen.getByText('Zero Seat Symphony')).toBeInTheDocument();
 
-    // Sort select exists & Only Available checkbox dynamically hides sold-out event
+    // Sort select exists & Only Available checkbox triggers server-side searchEvents
     const sortSelect = screen.getByLabelText(/sort events/i);
     fireEvent.change(sortSelect, { target: { value: 'price-asc' } });
     fireEvent.click(screen.getByRole('checkbox', { name: /only available/i }));
 
-    expect(screen.queryByText('Zero Seat Symphony')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByText('Zero Seat Symphony')).not.toBeInTheDocument(),
+    );
     expect(screen.getByText('Synthwave Live')).toBeInTheDocument();
 
     // Category pill adds a dismissible active filter chip
@@ -505,7 +508,16 @@ describe('Frontend component tests', () => {
 
     await waitFor(() => expect(screen.getByTestId('hold-countdown')).toBeInTheDocument());
     expect(createHoldSpy).toHaveBeenCalledTimes(2);
-    expect(screen.getByText(/live payment checkout will be enabled in phase 2/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /proceed to payment/i })).toBeInTheDocument();
+
+    // Verify unconfigured payment provider surfaces 503 error honestly without faking payment
+    vi.spyOn(apiClient, 'createPaymentOrder').mockRejectedValueOnce(
+      new ApiClientError('Razorpay sandbox credentials are not configured', 503, 'PAYMENT_PROVIDER_NOT_CONFIGURED'),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /proceed to payment/i }));
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(/razorpay sandbox credentials are not configured/i),
+    );
   });
 
   it('displays pending_payment hold with assigned seats and Release Hold on MyBookingsPage', async () => {

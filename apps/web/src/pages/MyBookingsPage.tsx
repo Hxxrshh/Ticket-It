@@ -26,10 +26,10 @@ import type { BookingWithEventDto } from '../types/api';
 import {
   formatCurrency,
   formatFullDateTime,
-  formatMoney,
   formatRemainingTime,
   getCategoryTheme,
 } from '../utils/format';
+import { startServerBackedCheckout } from '../utils/checkout';
 
 interface MyBookingsPageProps {
   onNotify: (type: 'success' | 'error', text: string) => void;
@@ -212,7 +212,12 @@ export function MyBookingsPage({ onNotify }: MyBookingsPageProps) {
                 Confirmed Total
               </div>
               <div className="font-display text-xl font-bold text-slate-950">
-                {formatMoney(totalConfirmedSpend)}
+                {formatCurrency(
+                  totalConfirmedSpend,
+                  bookings.find((b) => b.status === 'confirmed')?.currency ||
+                    bookings[0]?.event?.currency ||
+                    'INR',
+                )}
               </div>
             </div>
           </div>
@@ -326,9 +331,11 @@ export function MyBookingsPage({ onNotify }: MyBookingsPageProps) {
               const canCancel = isConfirmed && !isStarted;
               const assignedSeats = booking.seats ?? [];
               const hasAssignedSeats = assignedSeats.length > 0;
-              const displayTotal = hasAssignedSeats
-                ? formatCurrency(booking.totalAmount || booking.totalPrice, booking.currency || 'INR')
-                : formatMoney(booking.totalPrice);
+              const itemCurrency = booking.currency || booking.event.currency || 'INR';
+              const displayTotal = formatCurrency(
+                hasAssignedSeats ? booking.totalAmount || booking.totalPrice : booking.totalPrice,
+                itemCurrency,
+              );
 
               return (
                 <article
@@ -422,7 +429,7 @@ export function MyBookingsPage({ onNotify }: MyBookingsPageProps) {
                         </div>
                         {!hasAssignedSeats && (
                           <div className="text-xs text-slate-500">
-                            {booking.tickets} × {formatMoney(booking.unitPriceAtBooking)}
+                            {booking.tickets} × {formatCurrency(booking.unitPriceAtBooking, itemCurrency)}
                           </div>
                         )}
                       </div>
@@ -469,15 +476,47 @@ export function MyBookingsPage({ onNotify }: MyBookingsPageProps) {
                         )}
 
                         {isPendingHold ? (
-                          <button
-                            type="button"
-                            disabled={releasingId === booking.id}
-                            onClick={() => void handleReleaseHold(booking)}
-                            className="flex-1 py-2 px-3 rounded-xl border-2 border-rose-700 bg-white text-rose-700 font-bold text-sm hover:bg-rose-600 hover:text-white inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>{releasingId === booking.id ? 'Releasing...' : 'Release Hold'}</span>
-                          </button>
+                          <div className="flex flex-1 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!token) return;
+                                void startServerBackedCheckout({
+                                  token,
+                                  bookingId: booking.id,
+                                  eventName: booking.event.name,
+                                  onConfirmed: (confirmed) => {
+                                    setData((prev) =>
+                                      prev
+                                        ? {
+                                            ...prev,
+                                            bookings: prev.bookings.map((b) =>
+                                              b.id === booking.id
+                                                ? { ...b, status: confirmed.status, bookingStatus: confirmed.status }
+                                                : b,
+                                            ),
+                                          }
+                                        : prev,
+                                    );
+                                    onNotify('success', `Payment verified! ${booking.event.name} confirmed.`);
+                                  },
+                                  onError: (msg) => onNotify('error', msg),
+                                });
+                              }}
+                              className="flex-1 py-2 px-3 rounded-xl border-2 border-slate-900 bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700 cursor-pointer"
+                            >
+                              Pay Now
+                            </button>
+                            <button
+                              type="button"
+                              disabled={releasingId === booking.id}
+                              onClick={() => void handleReleaseHold(booking)}
+                              className="py-2 px-3 rounded-xl border-2 border-rose-700 bg-white text-rose-700 font-bold text-xs hover:bg-rose-600 hover:text-white inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>{releasingId === booking.id ? '...' : 'Release Hold'}</span>
+                            </button>
+                          </div>
                         ) : (
                           <button
                             type="button"
@@ -607,7 +646,11 @@ export function MyBookingsPage({ onNotify }: MyBookingsPageProps) {
                   </span>
                   <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold">
                     <ShieldCheck className="w-3.5 h-3.5" />
-                    Locked {formatMoney(passTarget.totalPrice)}
+                    Locked{' '}
+                    {formatCurrency(
+                      passTarget.totalPrice,
+                      passTarget.currency || passTarget.event.currency || 'INR',
+                    )}
                   </span>
                 </div>
               </div>

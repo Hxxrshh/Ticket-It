@@ -40,7 +40,12 @@ export const createEventSchema = z
     description: z.string().trim().max(4000).optional(),
     imageUrl: z.string().trim().url('imageUrl must be a valid URL').nullable().optional(),
     status: z.enum(['draft', 'published', 'cancelled']).optional(),
-    currency: z.string().trim().min(3).max(8).optional(),
+    currency: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z]{3}$/, 'currency must be a 3-letter ISO code')
+      .optional(),
   })
   .strict();
 
@@ -57,7 +62,12 @@ export const updateEventSchema = z
     description: z.string().trim().max(4000).optional(),
     imageUrl: z.string().trim().url('imageUrl must be a valid URL').nullable().optional(),
     status: z.enum(['draft', 'published', 'cancelled']).optional(),
-    currency: z.string().trim().min(3).max(8).optional(),
+    currency: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z]{3}$/, 'currency must be a 3-letter ISO code')
+      .optional(),
   })
   .strict()
   .refine((data) => Object.keys(data).length > 0, {
@@ -119,6 +129,7 @@ export const eventSearchQuerySchema = z
     onlyAvailable: optionalQueryBoolean,
     sort: z.enum(['soonest', 'price_asc', 'price_desc', 'seats_desc']).optional(),
     includeAll: optionalQueryBoolean,
+    includePast: optionalQueryBoolean,
     ...paginationFields,
   })
   .refine((q) => !q.from || !q.to || q.from <= q.to, {

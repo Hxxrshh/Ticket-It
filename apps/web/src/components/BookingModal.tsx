@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import type { BookingDto, EventDto } from '../types/api';
-import { formatFullDateTime, formatMoney } from '../utils/format';
+import { formatCurrency, formatFullDateTime } from '../utils/format';
 import { EventArtwork } from './EventArtwork';
 
 interface BookingModalProps {
@@ -360,10 +360,10 @@ export function BookingModal({
 
                 <div className="pt-3 border-t border-slate-300 flex items-center justify-between text-sm">
                   <span className="text-slate-600">
-                    {safeCount} × {formatMoney(event.ticketPrice)}
+                    {safeCount} × {formatCurrency(event.ticketPrice, event.currency || 'INR')}
                   </span>
                   <span className="font-display text-2xl font-bold text-slate-950">
-                    {formatMoney(totalPrice)}
+                    {formatCurrency(totalPrice, event.currency || 'INR')}
                   </span>
                 </div>
 
@@ -446,13 +446,13 @@ export function BookingModal({
                 <div className="flex items-center justify-between">
                   <span className="text-slate-600">Price Snapshot</span>
                   <span className="font-semibold text-slate-900">
-                    {safeCount} × {formatMoney(event.ticketPrice)}
+                    {safeCount} × {formatCurrency(event.ticketPrice, event.currency || 'INR')}
                   </span>
                 </div>
                 <div className="pt-2.5 border-t border-slate-300 flex items-center justify-between">
                   <span className="font-bold text-slate-900">Total Due</span>
                   <span className="font-display text-2xl font-bold text-slate-950">
-                    {formatMoney(totalPrice)}
+                    {formatCurrency(totalPrice, event.currency || 'INR')}
                   </span>
                 </div>
               </div>
@@ -474,7 +474,10 @@ export function BookingModal({
                   </div>
                   <p className="text-xs text-emerald-800">
                     {confirmedBooking.tickets} ticket(s) reserved • Total{' '}
-                    {formatMoney(confirmedBooking.totalPrice)}
+                    {formatCurrency(
+                      confirmedBooking.totalPrice,
+                      confirmedBooking.currency || event.currency || 'INR',
+                    )}
                   </p>
                 </div>
               </div>

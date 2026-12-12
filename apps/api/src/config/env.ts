@@ -45,6 +45,9 @@ const rawEnvSchema = z.object({
   SEED_ADMIN_PASSWORD: z.string().min(8).default('AdminPass123!'),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(10).max(10000).default(300),
   AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(3600000).default(60000),
+  RAZORPAY_KEY_ID: z.string().trim().min(1).optional(),
+  RAZORPAY_KEY_SECRET: z.string().trim().min(1).optional(),
+  RAZORPAY_WEBHOOK_SECRET: z.string().trim().min(1).optional(),
 });
 
 export interface EnvConfig {
@@ -59,6 +62,9 @@ export interface EnvConfig {
   SEED_ADMIN_PASSWORD: string;
   AUTH_RATE_LIMIT_MAX: number;
   AUTH_RATE_LIMIT_WINDOW_MS: number;
+  RAZORPAY_KEY_ID?: string;
+  RAZORPAY_KEY_SECRET?: string;
+  RAZORPAY_WEBHOOK_SECRET?: string;
 }
 
 export function parseCorsOrigins(raw: string): string[] {
@@ -88,6 +94,9 @@ export function parseEnv(raw: NodeJS.ProcessEnv): EnvConfig {
     SEED_ADMIN_PASSWORD: parsed.SEED_ADMIN_PASSWORD,
     AUTH_RATE_LIMIT_MAX: parsed.AUTH_RATE_LIMIT_MAX,
     AUTH_RATE_LIMIT_WINDOW_MS: parsed.AUTH_RATE_LIMIT_WINDOW_MS,
+    RAZORPAY_KEY_ID: parsed.RAZORPAY_KEY_ID,
+    RAZORPAY_KEY_SECRET: parsed.RAZORPAY_KEY_SECRET,
+    RAZORPAY_WEBHOOK_SECRET: parsed.RAZORPAY_WEBHOOK_SECRET,
   };
 }
 

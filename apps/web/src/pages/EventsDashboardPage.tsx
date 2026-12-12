@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowUpDown,
@@ -73,6 +73,7 @@ export function EventsDashboardPage({ onNotify }: EventsDashboardPageProps) {
   const [confirmedBooking, setConfirmedBooking] = useState<BookingDto | null>(null);
   const [sortBy, setSortBy] = useState<'soonest' | 'price-asc' | 'price-desc' | 'seats-desc'>('soonest');
   const [onlyAvailable, setOnlyAvailable] = useState(false);
+  const [includePast, setIncludePast] = useState(false);
 
   const fetchCatalog = useCallback(async () => {
     const apiSort =
@@ -84,7 +85,7 @@ export function EventsDashboardPage({ onNotify }: EventsDashboardPageProps) {
             ? 'seats_desc'
             : 'soonest';
 
-    if (hasActiveFilters(applied) || onlyAvailable) {
+    if (hasActiveFilters(applied) || onlyAvailable || includePast) {
       const minP = applied.minPrice.trim() !== '' ? Number(applied.minPrice.trim()) : undefined;
       const maxP = applied.maxPrice.trim() !== '' ? Number(applied.maxPrice.trim()) : undefined;
       const params: EventSearchParams = {
@@ -97,6 +98,7 @@ export function EventsDashboardPage({ onNotify }: EventsDashboardPageProps) {
         minPrice: minP !== undefined && Number.isFinite(minP) ? minP : undefined,
         maxPrice: maxP !== undefined && Number.isFinite(maxP) ? maxP : undefined,
         onlyAvailable: onlyAvailable || undefined,
+        includePast: includePast || undefined,
         sort: apiSort,
         page,
         pageSize: 12,
@@ -104,7 +106,7 @@ export function EventsDashboardPage({ onNotify }: EventsDashboardPageProps) {
       return apiClient.searchEvents(token, params);
     }
     return apiClient.listEvents(token, { page, pageSize: 12, sort: apiSort });
-  }, [token, applied, page, sortBy, onlyAvailable]);
+  }, [token, applied, page, sortBy, onlyAvailable, includePast]);
 
   const { data, loading, error, refetch, setData } = useResource(fetchCatalog, [fetchCatalog]);
 
@@ -199,24 +201,18 @@ export function EventsDashboardPage({ onNotify }: EventsDashboardPageProps) {
   const events = data?.events ?? [];
   const pagination = data?.pagination ?? { page: 1, pageSize: 12, total: 0, totalPages: 0 };
 
-  const visibleEvents = useMemo(() => {
-    const filtered = onlyAvailable ? events.filter((ev) => ev.seatsAvailable > 0) : events;
-    if (sortBy === 'soonest') return filtered;
-    return [...filtered].sort((a, b) => {
-      if (sortBy === 'price-asc') return a.ticketPrice - b.ticketPrice;
-      if (sortBy === 'price-desc') return b.ticketPrice - a.ticketPrice;
-      return b.seatsAvailable - a.seatsAvailable;
-    });
-  }, [events, onlyAvailable, sortBy]);
+  // Server-authoritative results & pagination (no client-side filtering/sorting divergence)
+  const visibleEvents = events;
 
   const activeChips: Array<{ key: keyof FilterDraft; label: string; value: string }> = [
     ...(applied.name ? [{ key: 'name' as const, label: 'Search', value: 'active' }] : []),
     ...(applied.venue ? [{ key: 'venue' as const, label: 'Venue', value: applied.venue }] : []),
+    ...(applied.location ? [{ key: 'location' as const, label: 'Location', value: applied.location }] : []),
     ...(applied.category ? [{ key: 'category' as const, label: 'Category', value: applied.category }] : []),
     ...(applied.from ? [{ key: 'from' as const, label: 'From', value: applied.from }] : []),
     ...(applied.to ? [{ key: 'to' as const, label: 'To', value: applied.to }] : []),
-    ...(applied.minPrice ? [{ key: 'minPrice' as const, label: 'Min $', value: applied.minPrice }] : []),
-    ...(applied.maxPrice ? [{ key: 'maxPrice' as const, label: 'Max $', value: applied.maxPrice }] : []),
+    ...(applied.minPrice ? [{ key: 'minPrice' as const, label: 'Min Price', value: applied.minPrice }] : []),
+    ...(applied.maxPrice ? [{ key: 'maxPrice' as const, label: 'Max Price', value: applied.maxPrice }] : []),
   ];
 
   const removeSingleFilter = (key: keyof FilterDraft) => {
@@ -570,10 +566,26 @@ export function EventsDashboardPage({ onNotify }: EventsDashboardPageProps) {
                   <input
                     type="checkbox"
                     checked={onlyAvailable}
-                    onChange={(e) => setOnlyAvailable(e.target.checked)}
+                    onChange={(e) => {
+                      setPage(1);
+                      setOnlyAvailable(e.target.checked);
+                    }}
                     className="accent-blue-600 w-3.5 h-3.5 cursor-pointer"
                   />
                   <span>Only available</span>
+                </label>
+
+                <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border-2 border-slate-900 bg-white text-xs font-bold text-slate-900 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={includePast}
+                    onChange={(e) => {
+                      setPage(1);
+                      setIncludePast(e.target.checked);
+                    }}
+                    className="accent-blue-600 w-3.5 h-3.5 cursor-pointer"
+                  />
+                  <span>Include past</span>
                 </label>
 
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border-2 border-slate-900 bg-white text-xs font-bold text-slate-900">

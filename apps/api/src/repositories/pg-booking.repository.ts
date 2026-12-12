@@ -164,6 +164,50 @@ export class PgBookingRepository implements IBookingRepository {
     now: Date;
   }): Promise<BookingEntity> {
     return withTransaction(this.pool, async (client) => {
+      const eventCheckRes = await client.query<{
+        id: string;
+        starts_at: Date;
+        status: string;
+        venue_id: string | null;
+        seats_available: number;
+        is_assigned: boolean;
+      }>(
+        `SELECT e.id, e.starts_at, e.status, e.venue_id, e.seats_available,
+                (e.venue_id IS NOT NULL OR EXISTS(SELECT 1 FROM event_seats es WHERE es.event_id = e.id)) AS is_assigned
+         FROM events e
+         WHERE e.id = $1
+         FOR UPDATE`,
+        [input.eventId],
+      );
+
+      if (eventCheckRes.rows.length === 0) {
+        throw new NotFoundError('Event not found', 'EVENT_NOT_FOUND');
+      }
+
+      const ev = eventCheckRes.rows[0];
+      if (ev.is_assigned) {
+        throw new ConflictError(
+          'This event uses assigned seating. Please select specific seats.',
+          'ASSIGNED_SEATING_REQUIRED',
+        );
+      }
+
+      if (ev.status !== 'published') {
+        throw new ConflictError('Event is not open for booking', 'EVENT_UNAVAILABLE');
+      }
+      if (new Date(ev.starts_at) <= input.now) {
+        throw new ConflictError(
+          'Cannot book tickets for an event that has already started',
+          'EVENT_ALREADY_STARTED',
+        );
+      }
+      if (Number(ev.seats_available) < input.tickets) {
+        throw new ConflictError(
+          'Requested ticket count exceeds available seats',
+          'INSUFFICIENT_SEATS',
+        );
+      }
+
       const decrementRes = await client.query<{ ticket_price: string | number; currency: string }>(
         `UPDATE events
          SET seats_available = seats_available - $1, updated_at = NOW()
@@ -176,22 +220,6 @@ export class PgBookingRepository implements IBookingRepository {
       );
 
       if (decrementRes.rows.length === 0) {
-        const lookup = await client.query<{ starts_at: Date; status: string }>(
-          'SELECT starts_at, status FROM events WHERE id = $1 LIMIT 1',
-          [input.eventId],
-        );
-        if (lookup.rows.length === 0) {
-          throw new NotFoundError('Event not found', 'EVENT_NOT_FOUND');
-        }
-        if (lookup.rows[0].status !== 'published') {
-          throw new ConflictError('Event is not open for booking', 'EVENT_UNAVAILABLE');
-        }
-        if (new Date(lookup.rows[0].starts_at) <= input.now) {
-          throw new ConflictError(
-            'Cannot book tickets for an event that has already started',
-            'EVENT_ALREADY_STARTED',
-          );
-        }
         throw new ConflictError(
           'Requested ticket count exceeds available seats',
           'INSUFFICIENT_SEATS',
@@ -200,7 +228,7 @@ export class PgBookingRepository implements IBookingRepository {
 
       const unitPrice = roundCurrency(Number(decrementRes.rows[0].ticket_price));
       const totalPrice = roundCurrency(unitPrice * input.tickets);
-      const currency = decrementRes.rows[0].currency ?? 'INR';
+      const currency = (decrementRes.rows[0].currency ?? 'INR').toUpperCase();
 
       const bookingRes = await client.query<BookingRow>(
         `INSERT INTO bookings (
@@ -234,6 +262,11 @@ export class PgBookingRepository implements IBookingRepository {
     const holdMinutes = input.holdMinutes ?? 5;
 
     return withTransaction(this.pool, async (client) => {
+      // 0. Serialize concurrent requests sharing the same (userId, eventId, idempotencyKey)
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+        `${input.userId}:${input.eventId}:${input.idempotencyKey}`,
+      ]);
+
       // 1. Idempotency replay check
       const idemRes = await client.query<BookingRow>(
         `SELECT ${BOOKING_COLUMNS}
@@ -351,13 +384,23 @@ export class PgBookingRepository implements IBookingRepository {
         );
       }
 
-      // 6. Server-side price calculation
+      // 6. Enforce single currency per event & calculate totals on server
       const seatRows = lockedSeatsRes.rows;
+      const eventCurrency = (ev.currency ?? 'INR').toUpperCase();
+      for (const row of seatRows) {
+        if ((row.currency ?? eventCurrency).toUpperCase() !== eventCurrency) {
+          throw new ConflictError(
+            'Selected seats have inconsistent currency with event configuration',
+            'CURRENCY_MISMATCH',
+          );
+        }
+      }
+
       const totalAmount = roundCurrency(
         seatRows.reduce((sum, row) => sum + Number(row.price), 0),
       );
       const unitAvg = roundCurrency(totalAmount / seatRows.length);
-      const currency = seatRows[0]?.currency ?? ev.currency ?? 'INR';
+      const currency = eventCurrency;
 
       // 7. Create pending_payment booking with 5-minute DB server expiry
       let bookingRow: BookingRow;
@@ -495,11 +538,19 @@ export class PgBookingRepository implements IBookingRepository {
       }
 
       const currentStatus = row.booking_status ?? row.status;
+      if (currentStatus === 'expired') {
+        throw new ConflictError('Hold has already expired', 'BOOKING_EXPIRED');
+      }
       if (currentStatus !== 'pending_payment') {
         throw new ConflictError(
           `Only active pending holds can be released (current status: ${currentStatus})`,
           'HOLD_NOT_ACTIVE',
         );
+      }
+
+      const dbNowRes = await client.query<{ now: Date }>('SELECT NOW() AS now');
+      if (row.expires_at && new Date(row.expires_at) <= new Date(dbNowRes.rows[0].now)) {
+        throw new ConflictError('Hold has already expired', 'BOOKING_EXPIRED');
       }
 
       await client.query(
@@ -724,12 +775,16 @@ export class PgBookingRepository implements IBookingRepository {
     try {
       await client.query('BEGIN');
 
-      const lockRes = await client.query<BookingRow & { event_starts_at: Date }>(
+      const lockRes = await client.query<
+        BookingRow & { event_starts_at: Date; is_assigned: boolean; db_now: Date }
+      >(
         `SELECT
            b.id, b.user_id, b.event_id, b.tickets, b.unit_price_at_booking, b.total_price,
            b.status, b.booking_status, b.total_amount, b.currency, b.expires_at,
            b.idempotency_key, b.booked_at, b.cancelled_at, b.updated_at,
-           e.starts_at AS event_starts_at
+           e.starts_at AS event_starts_at,
+           (e.venue_id IS NOT NULL OR EXISTS(SELECT 1 FROM event_seats es WHERE es.event_id = e.id)) AS is_assigned,
+           NOW() AS db_now
          FROM bookings b
          JOIN events e ON e.id = b.event_id
          WHERE b.id = $1
@@ -749,11 +804,31 @@ export class PgBookingRepository implements IBookingRepository {
         );
       }
 
-      if (row.status === 'cancelled' || row.booking_status === 'cancelled') {
+      const lifecycle = row.booking_status ?? row.status;
+      if (lifecycle === 'cancelled') {
         throw new ConflictError('Booking has already been cancelled', 'ALREADY_CANCELLED');
       }
+      if (lifecycle === 'expired') {
+        throw new ConflictError('Cannot cancel an expired booking', 'BOOKING_EXPIRED');
+      }
+      if (
+        lifecycle === 'payment_failed' ||
+        lifecycle === 'refund_pending' ||
+        lifecycle === 'refunded'
+      ) {
+        throw new ConflictError(
+          `Booking cannot be cancelled in state: ${lifecycle}`,
+          'INVALID_BOOKING_STATE',
+        );
+      }
 
-      if (new Date(row.event_starts_at) <= input.now) {
+      if (lifecycle === 'pending_payment') {
+        if (row.expires_at && new Date(row.expires_at) <= new Date(row.db_now)) {
+          throw new ConflictError('Cannot cancel an expired booking', 'BOOKING_EXPIRED');
+        }
+      }
+
+      if (lifecycle === 'confirmed' && new Date(row.event_starts_at) <= input.now) {
         throw new ConflictError(
           'Cannot cancel a booking after the event has started',
           'EVENT_ALREADY_STARTED',
@@ -778,12 +853,28 @@ export class PgBookingRepository implements IBookingRepository {
         [input.bookingId],
       );
 
-      await client.query(
-        `UPDATE events
-         SET seats_available = seats_available + $1, updated_at = NOW()
-         WHERE id = $2`,
-        [Number(row.tickets), row.event_id],
-      );
+      if (row.is_assigned) {
+        await client.query(
+          `UPDATE events e
+           SET seats_available = (
+             SELECT COUNT(*)::int
+             FROM event_seats es
+             LEFT JOIN seat_reservations sr
+               ON sr.event_seat_id = es.id AND sr.status IN ('held', 'confirmed')
+             WHERE es.event_id = e.id AND sr.id IS NULL
+           ),
+           updated_at = NOW()
+           WHERE e.id = $1`,
+          [row.event_id],
+        );
+      } else if (lifecycle === 'confirmed') {
+        await client.query(
+          `UPDATE events
+           SET seats_available = seats_available + $1, updated_at = NOW()
+           WHERE id = $2`,
+          [Number(row.tickets), row.event_id],
+        );
+      }
 
       await client.query('COMMIT');
       const seatsMap = await fetchSeatsForBookings(this.pool, [input.bookingId]);
