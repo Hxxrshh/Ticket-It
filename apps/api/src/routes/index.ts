@@ -11,12 +11,13 @@ export interface ApiRouterDeps {
   eventController: EventController;
   bookingController: BookingController;
   authenticate: RequestHandler;
+  authRateLimiter?: RequestHandler;
 }
 
 export function createApiRouter(deps: ApiRouterDeps): Router {
   const router = Router();
 
-  router.use('/auth', createAuthRouter(deps.authController));
+  router.use('/auth', createAuthRouter(deps.authController, deps.authRateLimiter));
   router.use(
     '/events',
     createEventRouter({

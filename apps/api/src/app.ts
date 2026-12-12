@@ -11,6 +11,8 @@ export function createApp(overrides: ContainerOverrides = {}): Express {
   const app = express();
 
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+  app.use(container.requestLogger);
   app.use(helmet());
   app.use(
     cors({
@@ -27,13 +29,15 @@ export function createApp(overrides: ContainerOverrides = {}): Express {
       },
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
+      exposedHeaders: ['X-Request-Id'],
     }),
   );
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/healthz', container.healthController.healthz);
   app.get('/readyz', container.healthController.readyz);
+  app.get('/metrics', container.healthController.metrics);
 
   app.use(
     '/api',
@@ -42,6 +46,7 @@ export function createApp(overrides: ContainerOverrides = {}): Express {
       eventController: container.eventController,
       bookingController: container.bookingController,
       authenticate: container.authenticate,
+      authRateLimiter: container.authRateLimiter,
     }),
   );
 

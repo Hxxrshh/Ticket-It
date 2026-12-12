@@ -65,4 +65,18 @@ describe('Health and readiness endpoints', () => {
     expect(res.text).toContain('ticket_it_db_pool_connections');
     expect(res.text).toContain('ticket_it_process_uptime_seconds');
   });
+
+  it('enforces auth rate limiting when threshold is exceeded', async () => {
+    const app = createApp({ pool: getTestPool(), authRateLimitMax: 2 });
+
+    await request(app).post('/api/auth/login').send({ email: 'a@b.com', password: 'wrongpass' });
+    await request(app).post('/api/auth/login').send({ email: 'a@b.com', password: 'wrongpass' });
+    const limited = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'a@b.com', password: 'wrongpass' });
+
+    expect(limited.status).toBe(429);
+    expect(limited.body.error?.code).toBe('RATE_LIMIT_EXCEEDED');
+    expect(limited.headers['retry-after']).toBeDefined();
+  });
 });
