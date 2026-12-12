@@ -159,14 +159,16 @@ export function AnalyticsStrip({
                   key={cat}
                   type="button"
                   onClick={() => onSelectCategory?.(isSelected ? '' : cat)}
-                  className={`w-full text-left group rounded-md px-1 py-0.5 transition-colors ${
+                  className={`w-full text-left group rounded-md px-1 py-0.5 transition-colors cursor-pointer ${
                     isSelected ? 'bg-[#FFE600]/60' : 'hover:bg-slate-100'
                   }`}
-                  title={onSelectCategory ? `Filter by ${cat}` : cat}
+                  title={onSelectCategory ? `Filter by ${cat} (${info.seats} open seats)` : cat}
                 >
                   <div className="flex items-center justify-between text-[11px] font-semibold text-slate-800 mb-0.5">
                     <span className="truncate">{cat}</span>
-                    <span className="font-mono-code text-slate-500">{info.count}</span>
+                    <span className="font-mono-code text-slate-500">
+                      {info.count} • {info.seats} seats
+                    </span>
                   </div>
                   <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
                     <div

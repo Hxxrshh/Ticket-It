@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  ArrowUpDown,
   ChevronLeft,
   ChevronRight,
   RotateCcw,
   Search,
   SlidersHorizontal,
   Sparkles,
+  X,
 } from 'lucide-react';
 import { apiClient, ApiClientError } from '../api/client';
 import { AnalyticsStrip } from '../components/AnalyticsStrip';
@@ -67,6 +69,8 @@ export function EventsDashboardPage({ onNotify }: EventsDashboardPageProps) {
   const [bookingSubmitting, setBookingSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState<string | null>(null);
   const [confirmedBooking, setConfirmedBooking] = useState<BookingDto | null>(null);
+  const [sortBy, setSortBy] = useState<'soonest' | 'price-asc' | 'price-desc' | 'seats-desc'>('soonest');
+  const [onlyAvailable, setOnlyAvailable] = useState(false);
 
   const fetchCatalog = useCallback(async () => {
     if (!token) {
@@ -181,6 +185,32 @@ export function EventsDashboardPage({ onNotify }: EventsDashboardPageProps) {
 
   const events = data?.events ?? [];
   const pagination = data?.pagination ?? { page: 1, pageSize: 12, total: 0, totalPages: 0 };
+
+  const visibleEvents = useMemo(() => {
+    const filtered = onlyAvailable ? events.filter((ev) => ev.seatsAvailable > 0) : events;
+    if (sortBy === 'soonest') return filtered;
+    return [...filtered].sort((a, b) => {
+      if (sortBy === 'price-asc') return a.ticketPrice - b.ticketPrice;
+      if (sortBy === 'price-desc') return b.ticketPrice - a.ticketPrice;
+      return b.seatsAvailable - a.seatsAvailable;
+    });
+  }, [events, onlyAvailable, sortBy]);
+
+  const activeChips: Array<{ key: keyof FilterDraft; label: string; value: string }> = [
+    ...(applied.name ? [{ key: 'name' as const, label: 'Name', value: applied.name }] : []),
+    ...(applied.venue ? [{ key: 'venue' as const, label: 'Venue', value: applied.venue }] : []),
+    ...(applied.category ? [{ key: 'category' as const, label: 'Category', value: applied.category }] : []),
+    ...(applied.from ? [{ key: 'from' as const, label: 'From', value: applied.from }] : []),
+    ...(applied.to ? [{ key: 'to' as const, label: 'To', value: applied.to }] : []),
+    ...(applied.minPrice ? [{ key: 'minPrice' as const, label: 'Min $', value: applied.minPrice }] : []),
+    ...(applied.maxPrice ? [{ key: 'maxPrice' as const, label: 'Max $', value: applied.maxPrice }] : []),
+  ];
+
+  const removeSingleFilter = (key: keyof FilterDraft) => {
+    const nextDraft = { ...applied, [key]: '' };
+    setDraft(nextDraft);
+    validateAndApplyFilters(nextDraft);
+  };
 
   return (
     <div className="min-h-screen bg-[#F4F3EF] bg-paper-grain pb-16">
@@ -409,6 +439,28 @@ export function EventsDashboardPage({ onNotify }: EventsDashboardPageProps) {
                 <span>{filterError}</span>
               </div>
             )}
+
+            {activeChips.length > 0 && (
+              <div className="flex items-center gap-2 flex-wrap pt-1">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Active Filters:
+                </span>
+                {activeChips.map((chip) => (
+                  <button
+                    key={chip.key}
+                    type="button"
+                    aria-label={`Remove ${chip.key} filter`}
+                    onClick={() => removeSingleFilter(chip.key)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FFE600] border border-slate-900 text-xs font-bold text-slate-950 hover:bg-amber-300 cursor-pointer"
+                  >
+                    <span>
+                      {chip.label}: {chip.value}
+                    </span>
+                    <X className="w-3 h-3" />
+                  </button>
+                ))}
+              </div>
+            )}
           </form>
         </div>
       </section>
@@ -450,7 +502,7 @@ export function EventsDashboardPage({ onNotify }: EventsDashboardPageProps) {
               />
             ))}
           </div>
-        ) : events.length === 0 ? (
+        ) : visibleEvents.length === 0 ? (
           <div className="bg-white border-2 border-slate-900 rounded-2xl p-10 text-center shadow-[4px_4px_0px_#0f172a]">
             <h2 className="font-display text-2xl font-bold text-slate-950">
               No events found
@@ -458,10 +510,13 @@ export function EventsDashboardPage({ onNotify }: EventsDashboardPageProps) {
             <p className="text-sm text-slate-600 mt-1.5">
               Try clearing your filters or adjusting your date and price range.
             </p>
-            {hasActiveFilters(applied) && (
+            {(hasActiveFilters(applied) || onlyAvailable) && (
               <button
                 type="button"
-                onClick={handleClear}
+                onClick={() => {
+                  setOnlyAvailable(false);
+                  handleClear();
+                }}
                 className="mt-4 px-4 py-2 rounded-xl border-2 border-slate-900 bg-[#FFE600] text-slate-950 text-sm font-bold cursor-pointer"
               >
                 Reset all filters
@@ -470,17 +525,46 @@ export function EventsDashboardPage({ onNotify }: EventsDashboardPageProps) {
           </div>
         ) : (
           <>
-            <div className="flex items-center justify-between border-b-2 border-slate-900 pb-2.5 mb-6">
-              <h2 className="font-display text-2xl font-bold text-slate-950">
-                {hasActiveFilters(applied) ? 'Matching Events' : 'Upcoming Lineup'}
-              </h2>
-              <span className="font-mono-code text-xs font-bold text-slate-600">
-                Showing {events.length} of {pagination.total} event(s)
-              </span>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b-2 border-slate-900 pb-3 mb-6">
+              <div>
+                <h2 className="font-display text-2xl font-bold text-slate-950">
+                  {hasActiveFilters(applied) ? 'Matching Events' : 'Upcoming Lineup'}
+                </h2>
+                <span className="font-mono-code text-xs font-bold text-slate-600">
+                  Showing {visibleEvents.length} of {pagination.total} event(s)
+                </span>
+              </div>
+
+              <div className="flex items-center gap-3 flex-wrap">
+                <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border-2 border-slate-900 bg-white text-xs font-bold text-slate-900 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={onlyAvailable}
+                    onChange={(e) => setOnlyAvailable(e.target.checked)}
+                    className="accent-blue-600 w-3.5 h-3.5 cursor-pointer"
+                  />
+                  <span>Only available</span>
+                </label>
+
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border-2 border-slate-900 bg-white text-xs font-bold text-slate-900">
+                  <ArrowUpDown className="w-3.5 h-3.5 text-slate-500" />
+                  <select
+                    aria-label="Sort events"
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+                    className="bg-transparent focus:outline-none cursor-pointer"
+                  >
+                    <option value="soonest">Sort: Soonest</option>
+                    <option value="price-asc">Price: Low to High</option>
+                    <option value="price-desc">Price: High to Low</option>
+                    <option value="seats-desc">Most Seats</option>
+                  </select>
+                </div>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {events.map((ev, index) => (
+              {visibleEvents.map((ev, index) => (
                 <EventCard
                   key={ev.id}
                   event={ev}

@@ -1,6 +1,6 @@
-import { useCallback, useState, type FormEvent } from 'react';
+import { useCallback, useMemo, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
-import { Edit3, Plus, ShieldCheck, Trash2, Users, X } from 'lucide-react';
+import { Edit3, Plus, Search, ShieldCheck, Trash2, Users, X } from 'lucide-react';
 import { apiClient, ApiClientError } from '../api/client';
 import { AnalyticsStrip } from '../components/AnalyticsStrip';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -78,12 +78,52 @@ export function AdminPage({ onNotify }: AdminPageProps) {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [studioQuery, setStudioQuery] = useState('');
+  const [studioFilter, setStudioFilter] = useState<'all' | 'bookable' | 'sold-out'>('all');
+
+  const events = data?.events ?? [];
+  const filteredStudioEvents = useMemo(() => {
+    const q = studioQuery.trim().toLowerCase();
+    return events.filter((ev) => {
+      if (studioFilter === 'bookable' && ev.seatsAvailable <= 0) return false;
+      if (studioFilter === 'sold-out' && ev.seatsAvailable > 0) return false;
+      if (!q) return true;
+      return (
+        ev.name.toLowerCase().includes(q) ||
+        ev.eventCode.toLowerCase().includes(q) ||
+        ev.venue.toLowerCase().includes(q) ||
+        ev.category.toLowerCase().includes(q)
+      );
+    });
+  }, [events, studioQuery, studioFilter]);
 
   if (!isAdmin) {
     return <Navigate to="/events" replace />;
   }
 
-  const events = data?.events ?? [];
+  const handleQuickAddSeats = async (ev: EventDto, delta: number) => {
+    if (!token) return;
+    setActionError(null);
+    try {
+      const res = await apiClient.addSeats(token, ev.id, delta);
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              events: prev.events.map((item) => (item.id === ev.id ? res.event : item)),
+            }
+          : prev,
+      );
+      onNotify(
+        'success',
+        `Added ${delta} seats to "${res.event.name}" (now ${res.event.seatsAvailable}).`,
+      );
+    } catch (err) {
+      const msg = err instanceof ApiClientError ? err.message : 'Failed to add seats.';
+      setActionError(msg);
+      onNotify('error', msg);
+    }
+  };
 
   const openCreateModal = () => {
     setEditingEvent(null);
@@ -345,8 +385,67 @@ export function AdminPage({ onNotify }: AdminPageProps) {
             </p>
           </div>
         ) : (
-          <div className="space-y-3.5">
-            {events.map((ev) => (
+          <div className="space-y-4">
+            <div className="bg-white border-2 border-slate-900 rounded-2xl p-3.5 shadow-[4px_4px_0px_#0f172a] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2 flex-wrap">
+                {[
+                  { id: 'all' as const, label: `All (${events.length})` },
+                  {
+                    id: 'bookable' as const,
+                    label: `Bookable (${events.filter((e) => e.seatsAvailable > 0).length})`,
+                  },
+                  {
+                    id: 'sold-out' as const,
+                    label: `Sold Out (${events.filter((e) => e.seatsAvailable === 0).length})`,
+                  },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setStudioFilter(tab.id)}
+                    className={`px-3 py-1.5 rounded-xl border-2 text-xs font-bold cursor-pointer transition-colors ${
+                      studioFilter === tab.id
+                        ? 'bg-slate-950 text-[#FFE600] border-slate-950'
+                        : 'bg-[#FAF9F6] text-slate-700 border-slate-300 hover:border-slate-900'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative sm:w-64">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  aria-label="Filter studio events"
+                  placeholder="Filter by code, name, venue..."
+                  value={studioQuery}
+                  onChange={(e) => setStudioQuery(e.target.value)}
+                  className="w-full pl-9 pr-3 py-1.5 rounded-xl border-2 border-slate-300 text-xs font-medium focus:outline-none focus:border-slate-900"
+                />
+              </div>
+            </div>
+
+            {filteredStudioEvents.length === 0 ? (
+              <div className="bg-white border-2 border-slate-900 rounded-2xl p-8 text-center">
+                <p className="font-display text-lg font-bold text-slate-900">
+                  No studio events match this filter
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStudioFilter('all');
+                    setStudioQuery('');
+                  }}
+                  className="mt-3 px-4 py-1.5 rounded-xl border-2 border-slate-900 bg-[#FFE600] text-xs font-bold cursor-pointer"
+                >
+                  Show all events
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3.5">
+                {filteredStudioEvents.map((ev) => (
               <article
                 key={ev.id}
                 className="bg-white border-2 border-slate-900 rounded-2xl p-4 sm:p-5 shadow-[4px_4px_0px_#0f172a] flex flex-col lg:flex-row lg:items-center justify-between gap-4 min-w-0"
@@ -405,6 +504,15 @@ export function AdminPage({ onNotify }: AdminPageProps) {
 
                   <button
                     type="button"
+                    onClick={() => void handleQuickAddSeats(ev, 10)}
+                    title="Quickly add 10 seats"
+                    className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border-2 border-slate-900 bg-[#FFE600] text-slate-950 text-xs font-bold hover:brightness-95 cursor-pointer"
+                  >
+                    <span>+10 Quick</span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => {
                       setDeleteError(null);
                       setDeleteTarget(ev);
@@ -416,7 +524,9 @@ export function AdminPage({ onNotify }: AdminPageProps) {
                   </button>
                 </div>
               </article>
-            ))}
+                ))}
+              </div>
+            )}
           </div>
         )}
       </main>

@@ -257,6 +257,8 @@ describe('Frontend component tests', () => {
           startsAt: baseEvent.startsAt,
           ticketPrice: 45.5,
           seatsAvailable: 10,
+          createdAt: baseEvent.createdAt,
+          updatedAt: baseEvent.updatedAt,
         },
       },
       {
@@ -278,6 +280,8 @@ describe('Frontend component tests', () => {
           startsAt: baseEvent.startsAt,
           ticketPrice: 30,
           seatsAvailable: 40,
+          createdAt: baseEvent.createdAt,
+          updatedAt: baseEvent.updatedAt,
         },
       },
     ];
