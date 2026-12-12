@@ -102,6 +102,20 @@ Open `http://localhost:5174` in your browser.
 
 ---
 
+## Containerized Setup (Docker Compose)
+
+Ticket-It includes production-hardened, non-root multi-stage Docker images and a single-command Docker Compose stack (`postgres` &rarr; `migrate` &rarr; `api` &rarr; `web` Nginx reverse proxy).
+
+```bash
+cp .env.docker.example .env.docker
+docker compose --env-file .env.docker up -d --build
+docker compose --env-file .env.docker --profile seed run --rm seed
+```
+
+Open `http://localhost:8080`. PostgreSQL remains private inside the internal Docker network (`postgres_data` persistent volume) and Nginx serves `/api/*` via same-origin reverse proxy. See [`docs/dockerization.md`](docs/dockerization.md) for full architecture, security hardening, and troubleshooting details.
+
+---
+
 ## Project Structure
 
 ```text
