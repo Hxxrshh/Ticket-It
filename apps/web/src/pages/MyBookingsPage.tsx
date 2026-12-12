@@ -1,0 +1,317 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Calendar, CheckCircle2, MapPin, Ticket, XCircle } from 'lucide-react';
+import { apiClient, ApiClientError } from '../api/client';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { EventArtwork } from '../components/EventArtwork';
+import { useAuth } from '../context/AuthContext';
+import { useResource } from '../hooks/useResource';
+import type { BookingWithEventDto } from '../types/api';
+import { formatFullDateTime, formatMoney, getCategoryTheme } from '../utils/format';
+
+interface MyBookingsPageProps {
+  onNotify: (type: 'success' | 'error', text: string) => void;
+}
+
+function TicketBarcode({ seed }: { seed: string }) {
+  const bars = Array.from({ length: 28 }, (_, i) => {
+    const code = seed.charCodeAt(i % seed.length);
+    const width = (code + i) % 3 === 0 ? 3 : 1.5;
+    return { x: i * 5.2, width };
+  });
+
+  return (
+    <svg viewBox="0 0 148 26" className="w-36 h-6 text-slate-900" aria-hidden="true">
+      {bars.map((bar, idx) => (
+        <rect key={idx} x={bar.x} y="0" width={bar.width} height="26" fill="currentColor" />
+      ))}
+    </svg>
+  );
+}
+
+export function MyBookingsPage({ onNotify }: MyBookingsPageProps) {
+  const { token } = useAuth();
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [cancelTarget, setCancelTarget] = useState<BookingWithEventDto | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+
+  const fetchBookings = useCallback(async () => {
+    if (!token) return { bookings: [] };
+    return apiClient.getMyBookings(token);
+  }, [token]);
+
+  const { data, loading, error, refetch, setData } = useResource(fetchBookings, [fetchBookings]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const bookings = data?.bookings ?? [];
+  const confirmedCount = bookings.filter((b) => b.status === 'confirmed').length;
+  const totalConfirmedSpend = bookings
+    .filter((b) => b.status === 'confirmed')
+    .reduce((sum, b) => sum + b.totalPrice, 0);
+
+  const handleConfirmCancel = async () => {
+    if (!token || !cancelTarget) return;
+    setCancelling(true);
+    setCancelError(null);
+    try {
+      const res = await apiClient.cancelBooking(token, cancelTarget.id);
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              bookings: prev.bookings.map((b) =>
+                b.id === cancelTarget.id
+                  ? {
+                      ...b,
+                      status: res.booking.status,
+                      cancelledAt: res.booking.cancelledAt,
+                    }
+                  : b,
+              ),
+            }
+          : prev,
+      );
+      onNotify(
+        'success',
+        `Cancelled ${cancelTarget.tickets} ticket(s) for ${cancelTarget.event.name}. Seats returned.`,
+      );
+      setCancelTarget(null);
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setCancelError(err.message);
+      } else {
+        setCancelError('Unable to cancel booking right now.');
+      }
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F4F3EF] bg-paper-grain pb-16">
+      <section className="bg-[#FFE600] bg-halftone border-b-2 border-slate-900">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <h1 className="font-display text-4xl sm:text-5xl font-bold text-slate-950 leading-none">
+              My Bookings
+            </h1>
+            <p className="text-sm sm:text-base font-medium text-slate-900 mt-2">
+              Newest reservations first. Locked price snapshots stay protected; cancel anytime
+              before doors open.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className="bg-white border-2 border-slate-900 rounded-xl px-4 py-2 shadow-[3px_3px_0px_#0f172a]">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                Active Passes
+              </div>
+              <div className="font-display text-xl font-bold text-slate-950">{confirmedCount}</div>
+            </div>
+            <div className="bg-white border-2 border-slate-900 rounded-xl px-4 py-2 shadow-[3px_3px_0px_#0f172a]">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                Confirmed Total
+              </div>
+              <div className="font-display text-xl font-bold text-slate-950">
+                {formatMoney(totalConfirmedSpend)}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-8">
+        {error && (
+          <div
+            role="alert"
+            className="mb-6 p-4 rounded-2xl bg-rose-50 border-2 border-rose-400 flex items-center justify-between gap-3"
+          >
+            <span className="text-sm font-semibold text-rose-900">{error}</span>
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              className="px-3.5 py-1.5 rounded-lg border-2 border-slate-900 bg-white text-sm font-bold cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
+        {loading ? (
+          <div className="space-y-4">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div
+                key={i}
+                className="h-44 rounded-2xl border-2 border-slate-300 bg-white animate-pulse"
+              />
+            ))}
+          </div>
+        ) : bookings.length === 0 ? (
+          <div className="bg-white border-2 border-slate-900 rounded-2xl p-10 text-center shadow-[4px_4px_0px_#0f172a]">
+            <Ticket className="w-10 h-10 text-slate-400 mx-auto mb-3" />
+            <h2 className="font-display text-2xl font-bold text-slate-950">
+              You have no bookings yet
+            </h2>
+            <p className="text-sm text-slate-600 mt-1">
+              Explore upcoming concerts, talks, and matches to reserve your first ticket stub.
+            </p>
+            <Link
+              to="/events"
+              className="inline-block mt-5 px-5 py-2.5 rounded-xl border-2 border-slate-900 bg-blue-600 text-white text-sm font-bold shadow-[3px_3px_0px_#0f172a] hover:bg-blue-700"
+            >
+              Browse Events
+            </Link>
+          </div>
+        ) : (
+          <div className="space-y-5">
+            {bookings.map((booking, idx) => {
+              const theme = getCategoryTheme(booking.event.category);
+              const isConfirmed = booking.status === 'confirmed';
+              const isStarted = Date.parse(booking.event.startsAt) <= nowMs;
+              const canCancel = isConfirmed && !isStarted;
+
+              return (
+                <article
+                  key={booking.id}
+                  style={{ animationDelay: `${Math.min(idx, 6) * 50}ms` }}
+                  className={`bg-white border-2 border-slate-900 rounded-2xl shadow-[5px_5px_0px_#0f172a] overflow-hidden grid grid-cols-1 md:grid-cols-12 animate-fade-up ${
+                    !isConfirmed ? 'opacity-80' : ''
+                  }`}
+                >
+                  {/* Artwork Strip */}
+                  <div className="md:col-span-2 h-24 md:h-auto border-b-2 md:border-b-0 md:border-r-2 border-slate-900">
+                    <EventArtwork
+                      eventCode={booking.event.eventCode}
+                      category={booking.event.category}
+                    />
+                  </div>
+
+                  {/* Main Ticket Details */}
+                  <div className="md:col-span-6 p-5 space-y-2.5 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-xs font-bold ${theme.pillBg} ${theme.pillText}`}
+                      >
+                        {booking.event.category}
+                      </span>
+                      <span className="font-mono-code text-xs font-bold text-slate-500">
+                        {booking.event.eventCode}
+                      </span>
+                    </div>
+
+                    <h2 className="font-display text-2xl font-bold text-slate-950 break-words">
+                      {booking.event.name}
+                    </h2>
+
+                    <div className="grid sm:grid-cols-2 gap-2 text-sm text-slate-600 pt-1">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
+                        <span className="truncate">{booking.event.venue}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
+                        <span>{formatFullDateTime(booking.event.startsAt)}</span>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 flex items-center gap-4 text-xs text-slate-500">
+                      <span>
+                        Admits <strong className="text-slate-900">{booking.tickets}</strong>{' '}
+                        {booking.tickets === 1 ? 'person' : 'people'}
+                      </span>
+                      <span>•</span>
+                      <span>Booked {formatFullDateTime(booking.bookedAt)}</span>
+                    </div>
+                  </div>
+
+                  {/* Perforated Tear Line + Right Ticket Stub */}
+                  <div className="md:col-span-4 border-t-2 md:border-t-0 md:border-l-2 border-dashed border-slate-400 p-5 bg-[#FAF9F6] flex flex-col justify-between gap-4 relative">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                          Locked Total
+                        </div>
+                        <div className="font-display text-2xl font-bold text-slate-950">
+                          {formatMoney(booking.totalPrice)}
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          {booking.tickets} × {formatMoney(booking.unitPriceAtBooking)}
+                        </div>
+                      </div>
+
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold uppercase ${
+                          isConfirmed
+                            ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
+                            : 'bg-slate-200 text-slate-700 border border-slate-300'
+                        }`}
+                      >
+                        {isConfirmed ? (
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                        ) : (
+                          <XCircle className="w-3.5 h-3.5" />
+                        )}
+                        <span>{booking.status}</span>
+                      </span>
+                    </div>
+
+                    <div className="space-y-3">
+                      <TicketBarcode seed={booking.id} />
+                      <div className="font-mono-code text-[10px] text-slate-400 truncate">
+                        REF {booking.id.slice(0, 8).toUpperCase()}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={!canCancel}
+                        onClick={() => {
+                          setCancelError(null);
+                          setCancelTarget(booking);
+                        }}
+                        className={`w-full py-2 px-3 rounded-xl border-2 font-bold text-sm transition-colors ${
+                          canCancel
+                            ? 'border-slate-900 bg-white text-rose-700 hover:bg-rose-600 hover:text-white cursor-pointer'
+                            : 'border-slate-300 bg-slate-100 text-slate-400 cursor-not-allowed'
+                        }`}
+                      >
+                        {!isConfirmed
+                          ? 'Cancelled'
+                          : isStarted
+                            ? 'Event Started'
+                            : 'Cancel Booking'}
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </main>
+
+      <ConfirmDialog
+        open={Boolean(cancelTarget)}
+        title="Cancel this booking?"
+        description={
+          cancelTarget
+            ? `Your ${cancelTarget.tickets} ticket(s) for ${cancelTarget.event.name} will be released immediately and cannot be undone.`
+            : ''
+        }
+        confirmLabel="Yes, Cancel Booking"
+        cancelLabel="Keep Booking"
+        loading={cancelling}
+        error={cancelError}
+        onConfirm={handleConfirmCancel}
+        onClose={() => {
+          setCancelError(null);
+          setCancelTarget(null);
+        }}
+      />
+    </div>
+  );
+}
