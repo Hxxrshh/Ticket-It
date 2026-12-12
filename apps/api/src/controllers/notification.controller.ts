@@ -95,4 +95,38 @@ export class NotificationController {
       next(error);
     }
   };
+
+  submitOrganizerInquiry = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const body = (req.validated?.body ?? req.body) as {
+        organizerName: string;
+        email: string;
+        organization?: string;
+        eventTitle: string;
+        estimatedCapacity?: number;
+        message: string;
+      };
+      const result = await this.notificationService.submitOrganizerInquiry(body);
+      res.status(201).json(result);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  listOrganizerInquiries = async (
+    _req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const result = await this.notificationService.listOrganizerInquiries();
+      res.status(200).json(result);
+    } catch (error) {
+      next(error);
+    }
+  };
 }

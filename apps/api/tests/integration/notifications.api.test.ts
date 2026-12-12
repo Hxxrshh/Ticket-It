@@ -437,4 +437,29 @@ describe('Booking Notifications & Email Outbox API', () => {
     const extraRun = await notificationService.processPendingEmailJobs(10);
     expect(extraRun.processed).toBe(0);
   });
+
+  it('persists organizer hosting inquiries via POST /api/organizer-inquiries and exposes them to admin', async () => {
+    const app = createApp({ pool, paymentGateway: new TestGateway(), emailService: makeEmailSpy() });
+    const { token: adminToken } = await createUserAndToken(pool, {
+      email: 'org-admin@test.com',
+      role: 'admin',
+    });
+
+    const res = await request(app).post('/api/organizer-inquiries').send({
+      organizerName: 'Aarav Mehta',
+      email: 'aarav@civiclive.com',
+      organization: 'Civic Live Co.',
+      eventTitle: 'Winter Stadium Concert',
+      estimatedCapacity: 1200,
+      message: 'Looking to host a 1,200-seat stadium concert in December.',
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.inquiry.status).toBe('new');
+
+    const adminList = await request(app)
+      .get('/api/admin/organizer-inquiries')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(adminList.status).toBe(200);
+    expect(adminList.body.inquiries[0].eventTitle).toBe('Winter Stadium Concert');
+  });
 });

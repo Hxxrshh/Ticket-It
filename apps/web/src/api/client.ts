@@ -424,4 +424,15 @@ export const apiClient = {
   retryAdminEmailJob(token: string, id: string): Promise<{ job: EmailJobDto }> {
     return request(`/admin/email-jobs/${id}/retry`, { method: 'POST', token });
   },
+
+  submitOrganizerInquiry(payload: {
+    organizerName: string;
+    email: string;
+    organization?: string;
+    eventTitle: string;
+    estimatedCapacity?: number;
+    message: string;
+  }): Promise<{ inquiry: { id: string; status: string; createdAt: string } }> {
+    return request('/organizer-inquiries', { method: 'POST', body: payload });
+  },
 };

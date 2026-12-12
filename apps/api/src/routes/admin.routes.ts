@@ -80,6 +80,7 @@ export function createAdminRouter(deps: {
       validate({ params: uuidParamSchema }),
       deps.notificationController.retryEmailJob,
     );
+    router.get('/organizer-inquiries', deps.notificationController.listOrganizerInquiries);
   }
 
   return router;

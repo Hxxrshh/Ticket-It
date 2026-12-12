@@ -576,4 +576,103 @@ export class PgNotificationRepository {
       summary,
     };
   }
+
+  async createOrganizerInquiry(input: {
+    organizerName: string;
+    email: string;
+    organization?: string | null;
+    eventTitle: string;
+    estimatedCapacity?: number | null;
+    message: string;
+  }): Promise<{
+    id: string;
+    organizerName: string;
+    email: string;
+    organization: string | null;
+    eventTitle: string;
+    estimatedCapacity: number | null;
+    message: string;
+    status: string;
+    createdAt: Date;
+  }> {
+    const res = await this.pool.query<{
+      id: string;
+      organizer_name: string;
+      email: string;
+      organization: string | null;
+      event_title: string;
+      estimated_capacity: number | null;
+      message: string;
+      status: string;
+      created_at: Date;
+    }>(
+      `INSERT INTO organizer_inquiries (
+         organizer_name, email, organization, event_title, estimated_capacity, message
+       )
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING *`,
+      [
+        input.organizerName,
+        input.email,
+        input.organization ?? null,
+        input.eventTitle,
+        input.estimatedCapacity ?? null,
+        input.message,
+      ],
+    );
+    const r = res.rows[0];
+    return {
+      id: r.id,
+      organizerName: r.organizer_name,
+      email: r.email,
+      organization: r.organization,
+      eventTitle: r.event_title,
+      estimatedCapacity: r.estimated_capacity !== null ? Number(r.estimated_capacity) : null,
+      message: r.message,
+      status: r.status,
+      createdAt: new Date(r.created_at),
+    };
+  }
+
+  async listOrganizerInquiries(limit = 50): Promise<
+    Array<{
+      id: string;
+      organizerName: string;
+      email: string;
+      organization: string | null;
+      eventTitle: string;
+      estimatedCapacity: number | null;
+      message: string;
+      status: string;
+      createdAt: Date;
+    }>
+  > {
+    const res = await this.pool.query<{
+      id: string;
+      organizer_name: string;
+      email: string;
+      organization: string | null;
+      event_title: string;
+      estimated_capacity: number | null;
+      message: string;
+      status: string;
+      created_at: Date;
+    }>(
+      `SELECT * FROM organizer_inquiries
+       ORDER BY created_at DESC
+       LIMIT $1`,
+      [limit],
+    );
+    return res.rows.map((r) => ({
+      id: r.id,
+      organizerName: r.organizer_name,
+      email: r.email,
+      organization: r.organization,
+      eventTitle: r.event_title,
+      estimatedCapacity: r.estimated_capacity !== null ? Number(r.estimated_capacity) : null,
+      message: r.message,
+      status: r.status,
+      createdAt: new Date(r.created_at),
+    }));
+  }
 }

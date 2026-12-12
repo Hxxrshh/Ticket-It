@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, Lock, Sparkles, Ticket } from 'lucide-react';
 import { ApiClientError } from '../api/client';
+import { Footer } from '../components/Footer';
 import { TicketItLogo } from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 
@@ -274,6 +275,7 @@ export function AuthPage({ mode }: AuthPageProps) {
           </div>
         </section>
       </main>
+      <Footer />
     </div>
   );
 }

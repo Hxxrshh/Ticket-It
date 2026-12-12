@@ -190,6 +190,33 @@ export class NotificationService {
     return { job: toEmailJobDto(job) };
   }
 
+  async submitOrganizerInquiry(input: {
+    organizerName: string;
+    email: string;
+    organization?: string;
+    eventTitle: string;
+    estimatedCapacity?: number;
+    message: string;
+  }) {
+    const inquiry = await this.notificationRepository.createOrganizerInquiry(input);
+    return {
+      inquiry: {
+        ...inquiry,
+        createdAt: inquiry.createdAt.toISOString(),
+      },
+    };
+  }
+
+  async listOrganizerInquiries() {
+    const rows = await this.notificationRepository.listOrganizerInquiries(50);
+    return {
+      inquiries: rows.map((r) => ({
+        ...r,
+        createdAt: r.createdAt.toISOString(),
+      })),
+    };
+  }
+
   async onBookingConfirmed(bookingId: string): Promise<void> {
     const ctx = await this.notificationRepository.getBookingNotificationContext(bookingId);
     if (!ctx) return;

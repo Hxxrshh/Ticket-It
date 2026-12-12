@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiClient } from '../api/client';
 import { NotificationBell } from '../components/NotificationBell';
+import { Footer } from '../components/Footer';
 import { NotificationsPage } from '../pages/NotificationsPage';
 import type { NotificationDto } from '../types/api';
 
@@ -93,6 +94,37 @@ describe('NotificationBell & NotificationsPage', () => {
     await waitFor(() => {
       expect(delSpy).toHaveBeenCalledWith('test-token', 'notif-1');
       expect(onNotify).toHaveBeenCalledWith('success', 'Notification deleted.');
+    });
+  });
+
+  it('renders Footer with organizer hosting section and submits inquiry modal', async () => {
+    const spy = vi.spyOn(apiClient, 'submitOrganizerInquiry').mockResolvedValue({
+      inquiry: { id: 'inq-12345678', status: 'new', createdAt: new Date().toISOString() },
+    });
+    const onNotify = vi.fn();
+    renderWithAuth(<Footer onNotify={onNotify} />);
+
+    expect(screen.getByText(/Want to host your event on Ticket-It\?/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Contact Admin to Host/i }));
+
+    fireEvent.change(screen.getByPlaceholderText('Aarav Mehta'), {
+      target: { value: 'Aarav Mehta' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('events@studio.com'), {
+      target: { value: 'aarav@studio.com' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Summer Stadium Tour 2027'), {
+      target: { value: 'Indie Fest 2027' },
+    });
+    fireEvent.change(
+      screen.getByPlaceholderText(/Share preferred dates, venue layout/i),
+      { target: { value: 'Need stadium seating map for 800 guests in March.' } },
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Send Request/i }));
+
+    await waitFor(() => {
+      expect(spy).toHaveBeenCalled();
+      expect(screen.getByText(/Request Received!/i)).toBeInTheDocument();
     });
   });
 });

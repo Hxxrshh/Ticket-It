@@ -13,6 +13,8 @@ import { createEventRouter } from './event.routes.js';
 import { createNotificationRouter } from './notification.routes.js';
 import { createPaymentRouter } from './payment.routes.js';
 import { createTicketRouter } from './ticket.routes.js';
+import { validate } from '../middleware/validate.js';
+import { createOrganizerInquirySchema } from '../validators/notification.schemas.js';
 
 export interface ApiRouterDeps {
   authController: AuthController;
@@ -66,6 +68,11 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
     );
   }
   if (deps.notificationController) {
+    router.post(
+      '/organizer-inquiries',
+      validate({ body: createOrganizerInquirySchema }),
+      deps.notificationController.submitOrganizerInquiry,
+    );
     router.use(
       '/notifications',
       createNotificationRouter({
