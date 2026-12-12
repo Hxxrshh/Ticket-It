@@ -112,7 +112,7 @@ docker compose --env-file .env.docker up -d --build
 docker compose --env-file .env.docker --profile seed run --rm seed
 ```
 
-Open `http://localhost:8080`. PostgreSQL remains private inside the internal Docker network (`postgres_data` persistent volume) and Nginx serves `/api/*` via same-origin reverse proxy. See [`docs/dockerization.md`](docs/dockerization.md) for full architecture, security hardening, and troubleshooting details.
+Open `http://localhost:8080`. PostgreSQL remains private inside the internal Docker network (`postgres_data` persistent volume) with automated scheduled backups (`db-backup` + `scripts/db/backup.sh` / `scripts/db/restore.sh`) and Nginx serves `/api/*` via same-origin reverse proxy. See [`docs/dockerization.md`](docs/dockerization.md) for full architecture, security hardening, backup/restore testing, and troubleshooting details.
 
 ---
 

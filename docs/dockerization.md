@@ -85,12 +85,31 @@ Excludes `.git`, `node_modules`, `dist`, `tests`, `docs`, `prompts`, local `.env
 
 ---
 
-## 4. Persistent Storage
+## 4. Persistent Storage & Automated Backups
 
 PostgreSQL stores all tables (`users`, `events`, `bookings`, `schema_migrations`) inside the Docker named volume `postgres_data` mounted at `/var/lib/postgresql/data`.
 
 - Restarting containers (`docker compose --env-file .env.docker restart` or `down && up -d`) **preserves all persisted events, users, and bookings**.
 - Only `docker compose down -v` intentionally deletes the volume.
+
+### Automated Backups (`db-backup`) & Verified Restores
+- **Service:** `db-backup` (`postgres:16-alpine`) runs [`scripts/db/backup.sh`](../scripts/db/backup.sh) as non-root `postgres` (`UID 70`) on startup and every `BACKUP_INTERVAL_SECONDS` (default `86400`s / 24h) into named volume `postgres_backups:/backups`.
+- **Backup Format & Integrity:** Compressed custom-format dumps (`pg_dump --format=custom --compress=6 --no-owner --no-acl`), readability pre-verified via `pg_restore --list`, paired with `.sha256` checksums and atomic rename promotion. Automatically prunes beyond `BACKUP_KEEP_COUNT` (default `14`).
+- **Restore Workflow ([`scripts/db/restore.sh`](../scripts/db/restore.sh)):**
+  1. Verifies SHA-256 checksum (`sha256sum -c`) and validates archive headers (`pg_restore --list`) *before* modifying the database.
+  2. Cleanly terminates active DB connections (`pg_terminate_backend`) and restores inside `--single-transaction`.
+  3. Recommended production additions beyond single-host Docker: replicate `postgres_backups` off-host to encrypted object storage (S3/GCS with versioning + object lock) and enable WAL archiving / managed PITR snapshots.
+
+```bash
+# Trigger an on-demand backup
+docker compose --env-file .env.docker exec -T db-backup su-exec 70:70 /scripts/db/backup.sh
+
+# List available backups
+docker compose --env-file .env.docker exec -T db-backup ls -lh /backups
+
+# Verify checksum and restore a specific dump
+docker compose --env-file .env.docker exec -T db-backup su-exec 70:70 /scripts/db/restore.sh /backups/<backup-file>.dump
+```
 
 ---
 
