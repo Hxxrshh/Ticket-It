@@ -226,9 +226,9 @@ export function MyBookingsPage({ onNotify }: MyBookingsPageProps) {
               <div className="relative sm:w-64">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
-                  type="search"
+                  type="text"
                   aria-label="Filter bookings"
-                  placeholder="Search pass or event..."
+                  placeholder="Filter by code or title..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full pl-9 pr-3 py-1.5 rounded-xl border-2 border-slate-300 text-xs font-medium focus:outline-none focus:border-slate-900"

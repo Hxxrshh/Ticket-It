@@ -34,6 +34,15 @@ export async function navigateTo(
   }
 
   await direct.click();
+
+  const urlMap: Record<typeof target, RegExp> = {
+    Events: /\/events/i,
+    'My Bookings': /\/my-bookings/i,
+    Admin: /\/admin/i,
+    Login: /\/login/i,
+    Register: /\/register/i,
+  };
+  await page.waitForURL(urlMap[target], { timeout: 8_000 }).catch(() => undefined);
 }
 
 export async function logoutViaUi(page: Page): Promise<void> {
@@ -124,8 +133,12 @@ export async function getEventCard(page: Page, eventName: string): Promise<Locat
 }
 
 export async function waitForEventCard(page: Page, eventName: string): Promise<Locator> {
-  await expect(page.getByText(eventName).first()).toBeVisible({ timeout: 10_000 });
-  return getEventCard(page, eventName);
+  const semantic = page
+    .locator('article, [role="article"], [role="listitem"], tr')
+    .filter({ hasText: eventName })
+    .first();
+  await expect(semantic).toBeVisible({ timeout: 10_000 });
+  return semantic;
 }
 
 export function getBookButton(eventCard: Locator): Locator {
@@ -169,6 +182,7 @@ export async function searchEventsViaUi(
       .or(page.getByLabel(/search|event name|\bname\b/i))
       .or(page.getByPlaceholder(/search|event/i))
       .first();
+    await nameInput.waitFor({ state: 'visible', timeout: 8_000 }).catch(() => undefined);
     await nameInput.fill(filters.name);
   }
 
@@ -218,6 +232,7 @@ export async function searchEventsViaUi(
   }
 
   const applyBtn = page.getByRole('button', { name: /search|apply|filter/i }).first();
+  await applyBtn.waitFor({ state: 'visible', timeout: 8_000 }).catch(() => undefined);
   if ((await applyBtn.count()) > 0 && (await applyBtn.isVisible().catch(() => false))) {
     await applyBtn.click();
   }

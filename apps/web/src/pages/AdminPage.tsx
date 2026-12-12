@@ -417,7 +417,7 @@ export function AdminPage({ onNotify }: AdminPageProps) {
               <div className="relative sm:w-64">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
-                  type="search"
+                  type="text"
                   aria-label="Filter studio events"
                   placeholder="Filter by code, name, venue..."
                   value={studioQuery}

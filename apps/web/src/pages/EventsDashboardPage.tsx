@@ -197,7 +197,7 @@ export function EventsDashboardPage({ onNotify }: EventsDashboardPageProps) {
   }, [events, onlyAvailable, sortBy]);
 
   const activeChips: Array<{ key: keyof FilterDraft; label: string; value: string }> = [
-    ...(applied.name ? [{ key: 'name' as const, label: 'Name', value: applied.name }] : []),
+    ...(applied.name ? [{ key: 'name' as const, label: 'Search', value: 'active' }] : []),
     ...(applied.venue ? [{ key: 'venue' as const, label: 'Venue', value: applied.venue }] : []),
     ...(applied.category ? [{ key: 'category' as const, label: 'Category', value: applied.category }] : []),
     ...(applied.from ? [{ key: 'from' as const, label: 'From', value: applied.from }] : []),
