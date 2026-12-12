@@ -1,9 +1,14 @@
 import { apiClient, ApiClientError } from '../api/client';
 import type { BookingDto } from '../types/api';
 
+interface RazorpayInstance {
+  open: () => void;
+  on: (event: string, cb: (payload: Record<string, unknown>) => void) => void;
+}
+
 declare global {
   interface Window {
-    Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
+    Razorpay?: new (options: Record<string, unknown>) => RazorpayInstance;
   }
 }
 
@@ -25,12 +30,16 @@ export async function startServerBackedCheckout(params: {
   token: string;
   bookingId: string;
   eventName: string;
+  customerName?: string | null;
+  customerEmail?: string;
   onConfirmed: (booking: BookingDto) => void;
   onError: (message: string) => void;
+  onDismiss?: () => void;
 }): Promise<void> {
   try {
     const { order } = await apiClient.createPaymentOrder(params.token, {
       bookingId: params.bookingId,
+      idempotencyKey: `checkout-${params.bookingId}-${Date.now()}`,
     });
 
     if (!order.keyId) {
@@ -55,6 +64,15 @@ export async function startServerBackedCheckout(params: {
       name: 'Ticket-It',
       description: params.eventName,
       order_id: order.orderId,
+      prefill: {
+        name: params.customerName ?? undefined,
+        email: params.customerEmail ?? undefined,
+      },
+      modal: {
+        ondismiss: () => {
+          params.onDismiss?.();
+        },
+      },
       handler: async (response: {
         razorpay_order_id: string;
         razorpay_payment_id: string;
@@ -77,6 +95,29 @@ export async function startServerBackedCheckout(params: {
         }
       },
     });
+
+    rzp.on('payment.failed', (failure: Record<string, unknown>) => {
+      const errorObj = (failure.error as Record<string, unknown> | undefined) ?? {};
+      const reason =
+        typeof errorObj.description === 'string' && errorObj.description.trim()
+          ? errorObj.description
+          : 'Payment failed in Razorpay Checkout.';
+      const metadata = (errorObj.metadata as Record<string, unknown> | undefined) ?? {};
+      const paymentId =
+        typeof metadata.payment_id === 'string' ? metadata.payment_id : undefined;
+
+      void apiClient
+        .reportPaymentFailure(params.token, {
+          bookingId: params.bookingId,
+          orderId: order.orderId,
+          paymentId,
+          reason,
+        })
+        .catch(() => undefined);
+
+      params.onError(`${reason} You can retry payment before your hold expires.`);
+    });
+
     rzp.open();
   } catch (err) {
     params.onError(

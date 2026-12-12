@@ -2,6 +2,7 @@ import { toBookingDto, type BookingDto } from '../domain/entities.js';
 import { ConflictError, UnauthorizedError, ValidationError } from '../domain/errors.js';
 import type { PgPaymentRepository } from '../repositories/pg-payment.repository.js';
 import type { IPaymentGateway } from './razorpay.gateway.js';
+import type { TicketService } from './ticket.service.js';
 
 export interface PaymentOrderDto {
   orderId: string;
@@ -17,6 +18,7 @@ export class PaymentService {
   constructor(
     private readonly paymentRepository: PgPaymentRepository,
     private readonly paymentGateway: IPaymentGateway,
+    private readonly ticketService?: TicketService,
   ) {}
 
   async createOrder(input: {
@@ -102,9 +104,49 @@ export class PaymentService {
       );
     }
 
+    if (this.ticketService) {
+      await this.ticketService.issueForConfirmedBooking(result.booking.id, {
+        sendEmail: result.outcome === 'confirmed',
+      });
+    }
+
     return {
       booking: toBookingDto(result.booking),
       idempotentReplay: result.outcome === 'already_confirmed',
+    };
+  }
+
+  async reportFailure(input: {
+    bookingId: string;
+    userId: string;
+    orderId: string;
+    paymentId?: string;
+    reason: string;
+  }): Promise<{ booking: BookingDto; canRetry: boolean }> {
+    // Verify booking ownership first
+    await this.paymentRepository.prepareOrderForBooking({
+      bookingId: input.bookingId,
+      userId: input.userId,
+    }).catch((err) => {
+      // Allow recording failure even if expired, as long as not forbidden/missing
+      if (err?.code === 'BOOKING_FORBIDDEN' || err?.code === 'BOOKING_NOT_FOUND') {
+        throw err;
+      }
+    });
+
+    const result = await this.paymentRepository.recordPaymentFailure({
+      orderId: input.orderId,
+      paymentId: input.paymentId,
+      reason: input.reason,
+    });
+
+    const canRetry =
+      result.booking.bookingStatus === 'pending_payment' &&
+      (!result.booking.expiresAt || result.booking.expiresAt.getTime() > Date.now());
+
+    return {
+      booking: toBookingDto(result.booking),
+      canRetry,
     };
   }
 
@@ -150,6 +192,11 @@ export class PaymentService {
         orderId,
         paymentId,
       });
+      if (result.outcome === 'confirmed' && this.ticketService) {
+        await this.ticketService.issueForConfirmedBooking(result.booking.id, {
+          sendEmail: true,
+        });
+      }
       return { received: true, event: eventName, outcome: result.outcome };
     }
 

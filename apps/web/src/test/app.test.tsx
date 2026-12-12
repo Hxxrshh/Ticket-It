@@ -11,6 +11,7 @@ import { AuthPage } from '../pages/AuthPage';
 import { EventDetailPage } from '../pages/EventDetailPage';
 import { EventsDashboardPage } from '../pages/EventsDashboardPage';
 import { MyBookingsPage } from '../pages/MyBookingsPage';
+import { MyTicketsPage } from '../pages/MyTicketsPage';
 import type { BookingWithEventDto, EventDto, EventSeatDto } from '../types/api';
 
 function seedAuthStorage(role: 'customer' | 'admin' = 'customer') {
@@ -615,5 +616,117 @@ describe('Frontend component tests', () => {
     await waitFor(() => expect(screen.getByText('Synthwave Live')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /venues & seat maps/i }));
     await waitFor(() => expect(screen.getByText('Grand Lyric Theater')).toBeInTheDocument());
+  });
+
+  it('renders MyTicketsPage with QR pass, PDF download button, and status filters', async () => {
+    seedAuthStorage('customer');
+    vi.spyOn(apiClient, 'listMyTickets').mockResolvedValue({
+      tickets: [
+        {
+          id: 'tkt-1',
+          ticketCode: 'TKT-11223344',
+          bookingId: 'bk-1',
+          eventId: baseEvent.id,
+          userId: 'user-1',
+          eventSeatId: 'seat-1',
+          sectionName: 'VIP',
+          rowLabel: 'A',
+          seatNumber: 1,
+          seatLabel: 'A-1',
+          holderName: 'Test Customer',
+          holderEmail: 'customer@example.com',
+          qrToken: 'TKT1.tkt-1.abcdef',
+          qrDataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+          status: 'issued',
+          issuedAt: new Date().toISOString(),
+          checkedInAt: null,
+          cancelledAt: null,
+          event: {
+            id: baseEvent.id,
+            name: baseEvent.name,
+            eventCode: baseEvent.eventCode,
+            venue: baseEvent.venue,
+            category: baseEvent.category,
+            startsAt: baseEvent.startsAt,
+          },
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <MyTicketsPage onNotify={vi.fn()} />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByText('TKT-11223344')).toBeInTheDocument());
+    expect(screen.getByRole('img', { name: /qr code for tkt-11223344/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /download pdf/i })).toBeInTheDocument();
+  });
+
+  it('allows Admin to scan and verify QR check-in in AdminPage QR Check-In tab', async () => {
+    seedAuthStorage('admin');
+    vi.spyOn(apiClient, 'searchEvents').mockResolvedValue({
+      events: [baseEvent],
+      pagination: { page: 1, pageSize: 100, total: 1, totalPages: 1 },
+    });
+    vi.spyOn(apiClient, 'getEventCheckIns').mockResolvedValue({
+      eventId: baseEvent.id,
+      totalIssued: 1,
+      checkedIn: 0,
+      cancelled: 0,
+      recentCheckIns: [],
+    });
+    const scanSpy = vi.spyOn(apiClient, 'scanTicket').mockResolvedValue({
+      ticket: {
+        id: 'tkt-1',
+        ticketCode: 'TKT-11223344',
+        bookingId: 'bk-1',
+        eventId: baseEvent.id,
+        userId: 'user-1',
+        eventSeatId: null,
+        sectionName: 'VIP',
+        rowLabel: 'A',
+        seatNumber: 1,
+        seatLabel: 'A-1',
+        holderName: 'Test Customer',
+        holderEmail: 'customer@example.com',
+        qrToken: 'TKT1.tkt-1.abcdef',
+        status: 'checked_in',
+        issuedAt: new Date().toISOString(),
+        checkedInAt: new Date().toISOString(),
+        cancelledAt: null,
+        event: {
+          id: baseEvent.id,
+          name: baseEvent.name,
+          eventCode: baseEvent.eventCode,
+          venue: baseEvent.venue,
+          category: baseEvent.category,
+          startsAt: baseEvent.startsAt,
+        },
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <AdminPage onNotify={vi.fn()} />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByText('Synthwave Live')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /qr check-in/i }));
+    await waitFor(() => expect(screen.getByLabelText(/qr token or ticket code/i)).toBeInTheDocument());
+
+    fireEvent.change(screen.getByLabelText(/qr token or ticket code/i), {
+      target: { value: 'TKT1.tkt-1.abcdef' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /verify & check in/i }));
+
+    await waitFor(() => expect(screen.getByText(/check-in approved/i)).toBeInTheDocument());
+    expect(scanSpy).toHaveBeenCalled();
   });
 });

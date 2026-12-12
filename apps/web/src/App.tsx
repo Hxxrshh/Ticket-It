@@ -8,6 +8,7 @@ import { AuthPage } from './pages/AuthPage';
 import { EventDetailPage } from './pages/EventDetailPage';
 import { EventsDashboardPage } from './pages/EventsDashboardPage';
 import { MyBookingsPage } from './pages/MyBookingsPage';
+import { MyTicketsPage } from './pages/MyTicketsPage';
 
 function PublicShell() {
   return (
@@ -84,6 +85,7 @@ export function AppRoutes() {
 
         <Route element={<ProtectedLayout />}>
           <Route path="/my-bookings" element={<MyBookingsPage onNotify={pushToast} />} />
+          <Route path="/my-tickets" element={<MyTicketsPage onNotify={pushToast} />} />
           <Route path="/admin" element={<AdminPage onNotify={pushToast} />} />
         </Route>
 

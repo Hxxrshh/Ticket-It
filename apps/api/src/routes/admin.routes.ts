@@ -1,9 +1,11 @@
 import { Router, type RequestHandler } from 'express';
 import type { EventController } from '../controllers/event.controller.js';
+import type { TicketController } from '../controllers/ticket.controller.js';
 import type { VenueController } from '../controllers/venue.controller.js';
 import { authorize } from '../middleware/authorize.js';
 import { validate } from '../middleware/validate.js';
 import { uuidParamSchema } from '../validators/common.schemas.js';
+import { scanTicketSchema } from '../validators/ticket.schemas.js';
 import {
   allocateSeatsSchema,
   bulkSeatsSchema,
@@ -15,6 +17,7 @@ import {
 export function createAdminRouter(deps: {
   venueController: VenueController;
   eventController: EventController;
+  ticketController?: TicketController;
   authenticate: RequestHandler;
 }): Router {
   const router = Router();
@@ -49,6 +52,19 @@ export function createAdminRouter(deps: {
     validate({ params: uuidParamSchema, body: allocateSeatsSchema }),
     deps.eventController.allocateSeats,
   );
+
+  if (deps.ticketController) {
+    router.post(
+      '/tickets/scan',
+      validate({ body: scanTicketSchema }),
+      deps.ticketController.scan,
+    );
+    router.get(
+      '/events/:id/check-ins',
+      validate({ params: uuidParamSchema }),
+      deps.ticketController.checkInSummary,
+    );
+  }
 
   return router;
 }

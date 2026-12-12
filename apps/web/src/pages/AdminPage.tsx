@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
-import { Building2, Edit3, Grid3X3, Plus, Search, ShieldCheck, Trash2, Users, X } from 'lucide-react';
+import { Building2, Edit3, Grid3X3, Plus, QrCode, Search, ShieldCheck, Trash2, Users, X } from 'lucide-react';
 import { apiClient, ApiClientError } from '../api/client';
+import { AdminCheckInPanel } from '../components/AdminCheckInPanel';
 import { AllocateSeatsModal } from '../components/AllocateSeatsModal';
 import { AnalyticsStrip } from '../components/AnalyticsStrip';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -49,7 +50,7 @@ function createDefaultForm(): EventFormState {
 
 export function AdminPage({ onNotify }: AdminPageProps) {
   const { token, isAdmin } = useAuth();
-  const [activeTab, setActiveTab] = useState<'events' | 'venues'>('events');
+  const [activeTab, setActiveTab] = useState<'events' | 'venues' | 'checkin'>('events');
   const [allocateTarget, setAllocateTarget] = useState<EventDto | null>(null);
 
   const fetchAllEvents = useCallback(async () => {
@@ -380,10 +381,24 @@ export function AdminPage({ onNotify }: AdminPageProps) {
             <Building2 className="w-4 h-4" />
             <span>Venues &amp; Seat Maps</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('checkin')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl border-2 text-sm font-bold cursor-pointer transition-colors ${
+              activeTab === 'checkin'
+                ? 'bg-slate-950 text-[#FFE600] border-slate-950 shadow-[3px_3px_0px_#0f172a]'
+                : 'bg-white text-slate-800 border-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <QrCode className="w-4 h-4" />
+            <span>QR Check-In</span>
+          </button>
         </div>
 
         {activeTab === 'venues' && token ? (
           <VenueManagerPanel token={token} onNotify={onNotify} />
+        ) : activeTab === 'checkin' && token ? (
+          <AdminCheckInPanel token={token} events={events} onNotify={onNotify} />
         ) : (
           <>
         <AnalyticsStrip events={events} totalCount={events.length} />

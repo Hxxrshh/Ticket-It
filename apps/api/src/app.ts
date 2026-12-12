@@ -53,6 +53,7 @@ export function createApp(overrides: ContainerOverrides = {}): Express {
       eventController: container.eventController,
       bookingController: container.bookingController,
       paymentController: container.paymentController,
+      ticketController: container.ticketController,
       venueController: container.venueController,
       authenticate: container.authenticate,
       optionalAuthenticate: container.optionalAuthenticate,

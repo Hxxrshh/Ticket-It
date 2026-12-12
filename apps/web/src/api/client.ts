@@ -3,6 +3,7 @@ import type {
   BookingHoldResponse,
   BookingWithEventDto,
   CreateEventPayload,
+  EventCheckInSummaryDto,
   EventDetailDto,
   EventDto,
   EventSeatDto,
@@ -10,6 +11,7 @@ import type {
   PaginatedEventsResponse,
   PaginationMeta,
   SafeUser,
+  TicketDto,
   UpdateEventPayload,
   VenueDto,
   VenueLayoutDto,
@@ -243,6 +245,38 @@ export const apiClient = {
     payload: { bookingId: string; orderId: string; paymentId: string; signature: string },
   ): Promise<{ booking: BookingDto; idempotentReplay: boolean }> {
     return request('/payments/verify', { method: 'POST', token, body: payload });
+  },
+
+  reportPaymentFailure(
+    token: string,
+    payload: { bookingId: string; orderId: string; paymentId?: string; reason: string },
+  ): Promise<{ booking: BookingDto; canRetry: boolean }> {
+    return request('/payments/fail', { method: 'POST', token, body: payload });
+  },
+
+  listMyTickets(token: string): Promise<{ tickets: TicketDto[] }> {
+    return request('/tickets/me', { token });
+  },
+
+  async downloadTicketPdf(token: string, ticketId: string): Promise<Blob> {
+    const response = await fetch(`${API_BASE}/tickets/${ticketId}/pdf`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) {
+      throw new ApiClientError('Failed to download PDF ticket', response.status, 'PDF_ERROR');
+    }
+    return response.blob();
+  },
+
+  scanTicket(
+    token: string,
+    payload: { qrToken?: string; ticketCode?: string; eventId?: string },
+  ): Promise<{ ticket: TicketDto }> {
+    return request('/admin/tickets/scan', { method: 'POST', token, body: payload });
+  },
+
+  getEventCheckIns(token: string, eventId: string): Promise<EventCheckInSummaryDto> {
+    return request(`/admin/events/${eventId}/check-ins`, { token });
   },
 
   listVenues(token: string): Promise<{ venues: VenueDto[] }> {

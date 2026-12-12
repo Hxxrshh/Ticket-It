@@ -42,6 +42,27 @@ export class PaymentController {
     }
   };
 
+  failPayment = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const body = (req.validated?.body ?? req.body) as {
+        bookingId: string;
+        orderId: string;
+        paymentId?: string;
+        reason: string;
+      };
+      const result = await this.paymentService.reportFailure({
+        bookingId: body.bookingId,
+        userId: req.user!.id,
+        orderId: body.orderId,
+        paymentId: body.paymentId,
+        reason: body.reason,
+      });
+      res.status(200).json(result);
+    } catch (error) {
+      next(error);
+    }
+  };
+
   webhook = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const rawBody =

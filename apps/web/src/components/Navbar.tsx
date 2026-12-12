@@ -1,5 +1,5 @@
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { LogIn, LogOut, ShieldCheck, Ticket, UserPlus } from 'lucide-react';
+import { LogIn, LogOut, QrCode, ShieldCheck, Ticket, UserPlus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export function TicketItLogo() {
@@ -42,12 +42,20 @@ export function Navbar() {
               Events
             </NavLink>
             {user && (
-              <NavLink to="/my-bookings" className={linkClass}>
-                <span className="inline-flex items-center gap-1.5">
-                  <Ticket className="w-3.5 h-3.5" aria-hidden="true" />
-                  My Bookings
-                </span>
-              </NavLink>
+              <>
+                <NavLink to="/my-bookings" className={linkClass}>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Ticket className="w-3.5 h-3.5" aria-hidden="true" />
+                    My Bookings
+                  </span>
+                </NavLink>
+                <NavLink to="/my-tickets" className={linkClass}>
+                  <span className="inline-flex items-center gap-1.5">
+                    <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
+                    My Tickets
+                  </span>
+                </NavLink>
+              </>
             )}
             {isAdmin && (
               <NavLink to="/admin" className={linkClass}>

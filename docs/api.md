@@ -315,8 +315,19 @@ Publicly accessible without authentication (`published` events by default; admin
 ## Payments (Razorpay Sandbox & Signature/Webhook Verification)
 
 - `POST /api/payments/orders` (Authenticated owner) — Creates a server-side payment order for an active, unexpired `pending_payment` hold (`503 PAYMENT_PROVIDER_NOT_CONFIGURED` if Razorpay credentials are unset).
-- `POST /api/payments/verify` (Authenticated owner) — Verifies Razorpay HMAC-SHA256 signature (`orderId|paymentId`) and atomically confirms the booking & `seat_reservations` if the hold is still active (`409 HOLD_EXPIRED` + `refund_pending` if hold already expired).
+- `POST /api/payments/verify` (Authenticated owner) — Verifies Razorpay HMAC-SHA256 signature (`orderId|paymentId`), atomically confirms the booking & `seat_reservations` if the hold is still active (`409 HOLD_EXPIRED` + `refund_pending` if hold already expired), and automatically issues QR/PDF tickets.
+- `POST /api/payments/fail` (Authenticated owner) — Records Checkout payment failure while keeping an active hold eligible for retry before expiry.
 - `POST /api/payments/webhook` — Verifies `x-razorpay-signature` against raw request body and processes `payment.captured` / `order.paid` / `payment.failed` idempotently.
+
+---
+
+## Ticketing, QR Codes, PDF Passes & Check-In
+
+- `GET /api/tickets/me` (Authenticated) — Lists the customer's issued tickets with signed `TKT1.` QR tokens and PNG data URLs.
+- `GET /api/tickets/:id` (Owner / Admin) — Returns a single ticket with QR data URL.
+- `GET /api/tickets/:id/pdf` (Owner / Admin) — Generates and streams a downloadable `application/pdf` ticket with embedded QR code.
+- `POST /api/admin/tickets/scan` (Admin) — Verifies HMAC-signed `qrToken` or `ticketCode` and atomically checks in an `issued` ticket (`409 ALREADY_CHECKED_IN`, `409 TICKET_CANCELLED`, `400 INVALID_QR_TOKEN`).
+- `GET /api/admin/events/:id/check-ins` (Admin) — Returns live check-in counts and recent check-ins for an event.
 
 ### `GET /api/events/:id`
 

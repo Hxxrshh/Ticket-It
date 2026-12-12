@@ -233,3 +233,42 @@ export interface ApiErrorBody {
     details?: unknown;
   };
 }
+
+export type TicketStatus = 'issued' | 'checked_in' | 'cancelled';
+
+export interface TicketDto {
+  id: string;
+  ticketCode: string;
+  bookingId: string;
+  eventId: string;
+  userId: string;
+  eventSeatId: string | null;
+  sectionName: string | null;
+  rowLabel: string | null;
+  seatNumber: number | null;
+  seatLabel: string | null;
+  holderName: string | null;
+  holderEmail: string;
+  qrToken: string;
+  qrDataUrl?: string;
+  status: TicketStatus;
+  issuedAt: string;
+  checkedInAt: string | null;
+  cancelledAt: string | null;
+  event: {
+    id: string;
+    name: string;
+    eventCode: string;
+    venue: string;
+    category: string;
+    startsAt: string;
+  };
+}
+
+export interface EventCheckInSummaryDto {
+  eventId: string;
+  totalIssued: number;
+  checkedIn: number;
+  cancelled: number;
+  recentCheckIns: TicketDto[];
+}

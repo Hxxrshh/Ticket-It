@@ -41,7 +41,7 @@ function createIdempotencyKey(): string {
 
 export function EventDetailPage({ onNotify }: EventDetailPageProps) {
   const { id } = useParams<{ id: string }>();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const navigate = useNavigate();
 
   const fetchEventData = useCallback(async () => {
@@ -515,8 +515,16 @@ export function EventDetailPage({ onNotify }: EventDetailPageProps) {
                 </div>
 
                 {confirmedHoldBooking && (
-                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-xs text-emerald-950 font-semibold">
-                    Payment verified &amp; booking confirmed! Reference: {confirmedHoldBooking.id}
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-xs text-emerald-950 font-semibold space-y-2">
+                    <div>
+                      Payment verified &amp; booking confirmed! Reference: {confirmedHoldBooking.id}
+                    </div>
+                    <Link
+                      to="/my-tickets"
+                      className="inline-block px-3 py-1.5 rounded-lg border border-slate-900 bg-[#FFE600] text-slate-950 font-bold"
+                    >
+                      View My Tickets &amp; QR Passes
+                    </Link>
                   </div>
                 )}
 
@@ -533,6 +541,8 @@ export function EventDetailPage({ onNotify }: EventDetailPageProps) {
                           token,
                           bookingId: activeHold.bookingId,
                           eventName: event.name,
+                          customerName: user?.name,
+                          customerEmail: user?.email,
                           onConfirmed: (confirmed) => {
                             setConfirmedHoldBooking(confirmed);
                             setCheckoutSubmitting(false);
@@ -541,6 +551,9 @@ export function EventDetailPage({ onNotify }: EventDetailPageProps) {
                           },
                           onError: (msg) => {
                             setHoldError(msg);
+                            setCheckoutSubmitting(false);
+                          },
+                          onDismiss: () => {
                             setCheckoutSubmitting(false);
                           },
                         });
