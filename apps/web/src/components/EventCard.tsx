@@ -41,17 +41,17 @@ export function EventCard({ event, nowMs, index = 0, onBookClick }: EventCardPro
         {/* Tear-off Calendar Date Badge */}
         <div className="absolute top-3 left-3 bg-white border-2 border-slate-900 rounded-xl px-2.5 py-1.5 text-center shadow-[2px_2px_0px_#0f172a] leading-none">
           <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-            {cal.weekday}
+            {cal.weekday}{' '}
           </div>
-          <div className="font-display text-lg font-bold text-slate-950 my-0.5">{cal.day}</div>
+          <div className="font-display text-lg font-bold text-slate-950 my-0.5">{cal.day} </div>
           <div className="text-[10px] font-bold uppercase tracking-wider text-slate-700">
-            {cal.month}
+            {cal.month}{' '}
           </div>
         </div>
 
         {/* Event Code Stamp */}
         <span className="absolute top-3 right-3 px-2 py-0.5 rounded-md bg-slate-950/85 text-white font-mono-code text-[11px] font-bold tracking-wide">
-          {event.eventCode}
+          {event.eventCode}{' '}
         </span>
 
         {/* Diagonal Unavailable Ribbon */}
@@ -87,21 +87,21 @@ export function EventCard({ event, nowMs, index = 0, onBookClick }: EventCardPro
           </div>
 
           <h3 className="font-display text-xl font-bold text-slate-950 leading-snug break-words">
-            {event.name}
+            {event.name}{' '}
           </h3>
 
           <div className="space-y-1.5 text-sm text-slate-600 min-w-0">
             <div className="flex items-start gap-2 min-w-0">
               <MapPin className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-              <span className="break-words min-w-0">{event.venue}</span>
+              <span className="break-words min-w-0">{event.venue} </span>
             </div>
             <div className="flex items-center gap-2">
               <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
-              <span>{formatFullDateTime(event.startsAt)}</span>
+              <span>{formatFullDateTime(event.startsAt)} </span>
             </div>
             <div className="flex items-center gap-2">
               <Clock className="w-4 h-4 text-slate-400 shrink-0" />
-              <span>Doors at {cal.time}</span>
+              <span>Doors at {cal.time} </span>
             </div>
           </div>
         </div>
@@ -112,10 +112,10 @@ export function EventCard({ event, nowMs, index = 0, onBookClick }: EventCardPro
             <div className="flex items-center justify-between text-xs font-semibold mb-1">
               <span className="inline-flex items-center gap-1 text-slate-700">
                 <Ticket className="w-3.5 h-3.5 text-slate-500" />
-                <span>{event.seatsAvailable} seats left</span>
+                <span>Seats: {event.seatsAvailable} left</span>
               </span>
               <span className="text-slate-400">
-                {isSoldOut ? 'Full' : isLowSeats ? 'Low' : 'Available'}
+                {' '}{isSoldOut ? 'Full' : isLowSeats ? 'Low' : 'Available'}{' '}
               </span>
             </div>
             <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">

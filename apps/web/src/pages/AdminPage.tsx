@@ -306,10 +306,10 @@ export function AdminPage({ onNotify }: AdminPageProps) {
                 <div className="space-y-1 min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="px-2 py-0.5 rounded bg-slate-950 text-[#FFE600] font-mono-code text-xs font-bold">
-                      {ev.eventCode}
+                      {ev.eventCode}{' '}
                     </span>
                     <span className="px-2 py-0.5 rounded-full bg-slate-100 border border-slate-300 text-xs font-bold text-slate-800">
-                      {ev.category}
+                      {ev.category}{' '}
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-full text-xs font-bold ${
@@ -318,12 +318,12 @@ export function AdminPage({ onNotify }: AdminPageProps) {
                           : 'bg-emerald-100 text-emerald-900'
                       }`}
                     >
-                      {ev.seatsAvailable} seats
+                      {' '}{ev.seatsAvailable} seats{' '}
                     </span>
                   </div>
 
                   <h2 className="font-display text-xl font-bold text-slate-950 break-words">
-                    {ev.name}
+                    {ev.name}{' '}
                   </h2>
 
                   <p className="text-sm text-slate-600 break-words">
@@ -571,7 +571,7 @@ export function AdminPage({ onNotify }: AdminPageProps) {
               <button
                 type="button"
                 onClick={() => setAddSeatsTarget(null)}
-                aria-label="Close add seats dialog"
+                aria-label="Close"
                 className="p-1 rounded-lg text-slate-500 hover:bg-slate-100"
               >
                 <X className="w-5 h-5" />

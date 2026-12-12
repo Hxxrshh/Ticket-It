@@ -205,27 +205,27 @@ export function MyBookingsPage({ onNotify }: MyBookingsPageProps) {
                     </div>
 
                     <h2 className="font-display text-2xl font-bold text-slate-950 break-words">
-                      {booking.event.name}
+                      {booking.event.name}{' '}
                     </h2>
 
                     <div className="grid sm:grid-cols-2 gap-2 text-sm text-slate-600 pt-1">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
-                        <span className="truncate">{booking.event.venue}</span>
+                        <span className="truncate">{booking.event.venue} </span>
                       </div>
                       <div className="flex items-center gap-1.5">
                         <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
-                        <span>{formatFullDateTime(booking.event.startsAt)}</span>
+                        <span>{formatFullDateTime(booking.event.startsAt)} </span>
                       </div>
                     </div>
 
                     <div className="pt-2 flex items-center gap-4 text-xs text-slate-500">
                       <span>
-                        Admits <strong className="text-slate-900">{booking.tickets}</strong>{' '}
+                        Admits <strong className="text-slate-900"> {booking.tickets} </strong>{' '}
                         {booking.tickets === 1 ? 'person' : 'people'}
                       </span>
                       <span>•</span>
-                      <span>Booked {formatFullDateTime(booking.bookedAt)}</span>
+                      <span>Booked {formatFullDateTime(booking.bookedAt)} </span>
                     </div>
                   </div>
 
