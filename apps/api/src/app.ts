@@ -17,10 +17,19 @@ export function createApp(overrides: ContainerOverrides = {}): Express {
   app.use(
     cors({
       origin: (origin, callback) => {
+        const vercelOrigins = [
+          process.env.VERCEL_URL,
+          process.env.VERCEL_BRANCH_URL,
+          process.env.VERCEL_PROJECT_PRODUCTION_URL,
+        ]
+          .filter((v): v is string => Boolean(v))
+          .map((v) => (v.startsWith('http') ? v : `https://${v}`));
+
         if (
           !origin ||
           container.corsOrigins.includes('*') ||
-          container.corsOrigins.includes(origin)
+          container.corsOrigins.includes(origin) ||
+          vercelOrigins.includes(origin)
         ) {
           callback(null, true);
           return;

@@ -186,7 +186,7 @@ export class NotificationService {
     if (!job) {
       throw new NotFoundError('Email job not found', 'EMAIL_JOB_NOT_FOUND');
     }
-    this.nudgeWorker();
+    await this.flushOrNudgeWorker();
     return { job: toEmailJobDto(job) };
   }
 
@@ -278,7 +278,7 @@ export class NotificationService {
       },
     });
 
-    this.nudgeWorker();
+    await this.flushOrNudgeWorker();
   }
 
   async onPaymentFailed(input: {
@@ -335,7 +335,7 @@ export class NotificationService {
       },
     });
 
-    this.nudgeWorker();
+    await this.flushOrNudgeWorker();
   }
 
   async onBookingCancelled(input: { bookingId: string; reason?: string }): Promise<void> {
@@ -393,7 +393,7 @@ export class NotificationService {
       },
     });
 
-    this.nudgeWorker();
+    await this.flushOrNudgeWorker();
   }
 
   async processPendingEmailJobs(limit = 10): Promise<{
@@ -538,5 +538,17 @@ export class NotificationService {
         // Errors are tracked per-job in email_jobs.last_error
       });
     });
+  }
+
+  async flushOrNudgeWorker(): Promise<void> {
+    if (process.env.VERCEL === '1' && process.env.NODE_ENV !== 'test') {
+      try {
+        await this.processPendingEmailJobs(10);
+      } catch {
+        // Non-blocking: booking remains confirmed and retries stay tracked in email_jobs
+      }
+      return;
+    }
+    this.nudgeWorker();
   }
 }

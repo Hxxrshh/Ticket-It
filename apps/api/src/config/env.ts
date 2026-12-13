@@ -60,7 +60,7 @@ const rawEnvSchema = z.object({
   SMTP_FROM: z.string().trim().min(1).optional(),
   EMAIL_FROM_NAME: z.string().trim().min(1).default('Ticket-It'),
   EMAIL_FROM_ADDRESS: z.string().trim().email().default('noreply@ticket-it.local'),
-  APP_BASE_URL: z.string().trim().url().default('http://localhost:5174'),
+  APP_BASE_URL: z.string().trim().url().optional(),
   GOOGLE_CLIENT_ID: z.string().trim().min(1).optional(),
 });
 
@@ -112,7 +112,24 @@ export function parseEnv(raw: NodeJS.ProcessEnv): EnvConfig {
     sanitizedRaw[key] = value;
   }
   const parsed = rawEnvSchema.parse(sanitizedRaw);
+  const vercelHost =
+    sanitizedRaw.VERCEL_PROJECT_PRODUCTION_URL?.trim() ||
+    sanitizedRaw.VERCEL_BRANCH_URL?.trim() ||
+    sanitizedRaw.VERCEL_URL?.trim();
+  const vercelOrigin = vercelHost
+    ? vercelHost.startsWith('http')
+      ? vercelHost
+      : `https://${vercelHost}`
+    : undefined;
+
   const corsOrigins = parseCorsOrigins(parsed.CORS_ORIGIN);
+  if (vercelOrigin && !corsOrigins.includes(vercelOrigin)) {
+    corsOrigins.push(vercelOrigin);
+  }
+  const appBaseUrl = (parsed.APP_BASE_URL ?? vercelOrigin ?? 'http://localhost:5174').replace(
+    /\/+$/,
+    '',
+  );
 
   return {
     NODE_ENV: parsed.NODE_ENV,
@@ -139,7 +156,7 @@ export function parseEnv(raw: NodeJS.ProcessEnv): EnvConfig {
       parsed.SMTP_FROM ?? `${parsed.EMAIL_FROM_NAME} <${parsed.EMAIL_FROM_ADDRESS}>`,
     EMAIL_FROM_NAME: parsed.EMAIL_FROM_NAME,
     EMAIL_FROM_ADDRESS: parsed.EMAIL_FROM_ADDRESS,
-    APP_BASE_URL: parsed.APP_BASE_URL.replace(/\/+$/, ''),
+    APP_BASE_URL: appBaseUrl,
     GOOGLE_CLIENT_ID: parsed.GOOGLE_CLIENT_ID,
   };
 }

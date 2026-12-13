@@ -70,4 +70,14 @@ describe('parseEnv', () => {
     expect(config.RAZORPAY_KEY_ID).toBeUndefined();
     expect(config.QR_SECRET).toBeUndefined();
   });
+
+  it('infers Vercel production/preview origin for APP_BASE_URL and CORS_ORIGINS when running on Vercel', () => {
+    const config = parseEnv({
+      ...baseEnv,
+      VERCEL_PROJECT_PRODUCTION_URL: 'ticket-it.vercel.app',
+    });
+
+    expect(config.APP_BASE_URL).toBe('https://ticket-it.vercel.app');
+    expect(config.CORS_ORIGINS).toContain('https://ticket-it.vercel.app');
+  });
 });
