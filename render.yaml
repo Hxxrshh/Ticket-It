@@ -10,7 +10,7 @@ services:
     runtime: node
     plan: free
     healthCheckPath: /healthz
-    buildCommand: rm -rf node_modules apps/*/node_modules package-lock.json && npm install --no-package-lock --legacy-peer-deps --no-audit --no-fund && npm run build --workspace=apps/api && mkdir -p apps/api/dist/db/migrations && cp -r apps/api/src/db/migrations/. apps/api/dist/db/migrations/
+    buildCommand: rm -rf node_modules apps/*/node_modules package-lock.json && npm install --include=dev --no-package-lock --legacy-peer-deps --no-audit --no-fund && npm run build --workspace=apps/api && mkdir -p apps/api/dist/db/migrations && cp -r apps/api/src/db/migrations/. apps/api/dist/db/migrations/
     startCommand: node apps/api/dist/db/migrate.js && node apps/api/dist/db/seed.js && node apps/api/dist/server.js
     envVars:
       - key: NODE_VERSION
@@ -55,7 +55,7 @@ services:
   - type: web
     name: ticket-it-web
     runtime: static
-    buildCommand: rm -rf node_modules apps/*/node_modules package-lock.json && npm install --no-package-lock --legacy-peer-deps --no-audit --no-fund && npm run build --workspace=apps/web
+    buildCommand: rm -rf node_modules apps/*/node_modules package-lock.json && npm install --include=dev --no-package-lock --legacy-peer-deps --no-audit --no-fund && npm run build --workspace=apps/web
     staticPublishPath: apps/web/dist
     routes:
       - type: rewrite

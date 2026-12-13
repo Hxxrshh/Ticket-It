@@ -7,9 +7,11 @@ const { Pool } = pg;
 let sharedPool: PgPool | null = null;
 
 export function createPool(connectionString: string, max = 10): PgPool {
+  const requiresSsl = /render\.com|sslmode=require/i.test(connectionString);
   const pool = new Pool({
     connectionString,
     max,
+    ...(requiresSsl ? { ssl: { rejectUnauthorized: false } } : {}),
   });
   pool.on('error', (err) => {
     console.error('Idle PostgreSQL client error (pool will reconnect):', err.message);
