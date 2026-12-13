@@ -93,8 +93,20 @@ Every core feature is wired end-to-end across React, Express, and PostgreSQL wit
 ### 5. Admin Event & Venue Studio
 ![Ticket-It Admin Studio](docs/screenshots/05-admin-studio.png)
 
-### 6. Interactive Stadium Seating Map
+### 6. Interactive Stadium Seating Map & Multi-Stand Selection
 ![Ticket-It Interactive Stadium Map](docs/screenshots/06-stadium-map.png)
+
+### 7. Assigned-Seat 5-Minute Server Hold & Checkout Flow
+![Ticket-It Active Seat Hold and Checkout](docs/screenshots/07-booking-hold-checkout.png)
+
+### 8. My Tickets — HMAC-Signed QR Passes & PDF Downloads
+![Ticket-It My Tickets QR Passes](docs/screenshots/08-my-tickets-qr.png)
+
+### 9. In-App Notification Centre & Global Organizer Inquiry Footer
+![Ticket-It Notifications and Organizer Footer](docs/screenshots/09-notifications-and-footer.png)
+
+### 10. Admin Email Delivery Outbox & Organizer Event Inquiries
+![Ticket-It Admin Email Delivery and Organizer Inquiries](docs/screenshots/10-admin-email-and-inquiries.png)
 
 ---
 
@@ -125,9 +137,10 @@ docker compose --env-file .env.docker --profile seed run --rm seed
 ```
 Open `http://localhost:8080`. See [`docs/dockerization.md`](docs/dockerization.md) for backup/restore verification (`scripts/db/backup.sh` & `scripts/db/restore.sh`).
 
-### Cloud Deployment Blueprint
-- [`render.yaml`](render.yaml) provisions Managed PostgreSQL 16 + Express API (auto-running migrations & idempotent seed on boot) + Static React SPA.
-- [`apps/web/vercel.json`](apps/web/vercel.json) provides SPA rewrite support if deploying the frontend to Vercel.
+### Cloud & GitHub Pages Deployment
+- **Full-Stack Blueprint (Recommended):** [`render.yaml`](render.yaml) provisions Managed PostgreSQL 16 + Express 5 API (auto-running migrations & idempotent seeding on boot) + Static React SPA in one click.
+- **GitHub Pages (Frontend) + External API:** GitHub Pages hosts static assets only (cannot run Express or PostgreSQL), so [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) deploys `apps/web` to `https://<user>.github.io/Ticket-It/` cleanly when you enable **Settings → Pages → GitHub Actions** and set Repository Variables `ENABLE_GITHUB_PAGES=true` and `VITE_API_URL=https://<your-api-host>/api` (with CORS allowing your `github.io` origin).
+- **Vercel Frontend:** [`apps/web/vercel.json`](apps/web/vercel.json) provides SPA rewrite support if deploying `apps/web` to Vercel.
 
 ---
 

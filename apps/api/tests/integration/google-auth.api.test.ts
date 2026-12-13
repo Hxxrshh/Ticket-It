@@ -1,8 +1,10 @@
 import request from 'supertest';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
+import { getEnv } from '../../src/config/env.js';
 import { UnauthorizedError } from '../../src/domain/errors.js';
 import type { IGoogleTokenVerifier } from '../../src/domain/ports.js';
+import { GoogleOAuthTokenVerifier } from '../../src/services/google-auth.adapter.js';
 import { ensureTestSchema, getTestPool, resetTestDb } from '../helpers/test-db.js';
 
 function createFakeGoogleVerifier(
@@ -42,7 +44,10 @@ describe('Google OAuth Authentication API (real PostgreSQL)', () => {
   });
 
   it('exposes /api/auth/config and returns 503 when Google Sign-In is unconfigured', async () => {
-    const app = createApp({ pool });
+    const app = createApp({
+      pool,
+      googleTokenVerifier: new GoogleOAuthTokenVerifier(undefined),
+    });
 
     const cfgRes = await request(app).get('/api/auth/config');
     expect(cfgRes.status).toBe(200);
