@@ -1,10 +1,10 @@
 # Ticket-It REST API Contract
 
-All JSON payloads use camelCase field names and are served under `/api` (plus top-level `/healthz` and `/readyz` probes) on port `4000` by default.
+All JSON payloads use `camelCase` field names and are served under `/api` (plus top-level `/healthz`, `/readyz`, and `/metrics` probes) on port `4000` by default.
 
 ## Error Envelope
 
-Every error response uses a consistent JSON structure:
+Every error response uses a consistent JSON structure without leaking internal stack traces or SQL details:
 
 ```json
 {
@@ -15,337 +15,116 @@ Every error response uses a consistent JSON structure:
 }
 ```
 
-## Health & Readiness
+## Health, Readiness & Observability
 
-### `GET /healthz`
-
-Returns `200 OK` when the API process is alive:
-
-```json
-{
-  "status": "ok"
-}
-```
-
-### `GET /readyz`
-
-Verifies PostgreSQL connectivity (`SELECT 1`):
-- `200 OK`: `{ "status": "ready", "database": "up" }`
-- `503 Service Unavailable`: `{ "error": { "code": "SERVICE_UNAVAILABLE", "message": "Database unavailable" } }`
+- `GET /healthz` — Returns `200 OK` `{ "status": "ok" }` when the API process is alive.
+- `GET /readyz` — Runs `SELECT 1` against PostgreSQL; returns `200 OK` `{ "status": "ready", "database": "up" }` or `503 SERVICE_UNAVAILABLE`.
+- `GET /metrics` — Exposes Prometheus (`text/plain; version=0.0.4`) HTTP counters, booking/cancellation outcome counters, `pg.Pool` connection gauges, and process uptime.
 
 ---
 
 ## Authentication
 
+Note: Credential-issuing endpoints (`POST /register`, `POST /login`, `POST /google`) are protected by the per-IP rate limiter (`429 RATE_LIMIT_EXCEEDED`). `GET /config` is exempt so SPA login screens do not consume brute-force budget.
+
+### `GET /api/auth/config`
+
+Public configuration endpoint allowing the frontend to detect whether Google Sign-In is enabled without rebuilding static assets:
+
+```json
+{
+  "googleEnabled": true,
+  "googleClientId": "your-client-id.apps.googleusercontent.com"
+}
+```
+
 ### `POST /api/auth/register`
 
-Create a customer account. Email is trimmed and lowercased. Any client-supplied `role` is ignored; newly registered accounts always receive `role: "customer"`.
+Create a customer account. Email is trimmed and lowercased; client-supplied roles are ignored (`role` is forced to `"customer"`).
 
-Request:
-
-```json
-{
-  "email": "customer@example.com",
-  "password": "a-strong-password",
-  "name": "Alex Rivera"
-}
-```
-
-Response (`201 Created`) — never includes `password` or `passwordHash`:
-
-```json
-{
-  "user": {
-    "id": "uuid",
-    "email": "customer@example.com",
-    "name": "Alex Rivera",
-    "role": "customer",
-    "createdAt": "2026-12-11T18:00:00.000Z"
-  }
-}
-```
-
-Errors:
-- `400 Bad Request` (`VALIDATION_ERROR`): invalid email or password shorter than 8 characters.
-- `409 Conflict` (`EMAIL_ALREADY_EXISTS`): an account with that email already exists.
+- Request: `{ "email": "customer@example.com", "password": "strong-password-123", "name": "Alex Rivera" }`
+- Response (`201 Created`): `{ "user": { "id", "email", "name", "role": "customer", "createdAt" } }`
+- Errors: `400 VALIDATION_ERROR`, `409 EMAIL_ALREADY_EXISTS`.
 
 ### `POST /api/auth/login`
 
-Verify credentials and return a signed JWT plus safe user information.
+Verify email/password credentials via `bcryptjs` (always performing constant-time dummy verification for unknown or Google-only users) and return `{ "token", "user" }`.
 
-Request:
+- Errors: `400 VALIDATION_ERROR`, `401 INVALID_CREDENTIALS`.
 
-```json
-{
-  "email": "customer@example.com",
-  "password": "a-strong-password"
-}
-```
+### `POST /api/auth/google`
 
-Response (`200 OK`):
+Verify a Google Identity Services ID token server-side via `google-auth-library` (`aud`, `iss`, `exp`, cryptographic signature, and `email_verified === true`), creating a `customer` account or safely linking an existing email account (`auth_provider = 'hybrid'`), and returning a signed Ticket-It JWT + `SafeUser`.
 
-```json
-{
-  "token": "<jwt-access-token>",
-  "user": {
-    "id": "uuid",
-    "email": "customer@example.com",
-    "name": "Alex Rivera",
-    "role": "customer",
-    "createdAt": "2026-12-11T18:00:00.000Z"
-  }
-}
-```
+- Request: `{ "idToken": "<google-gis-credential>" }`
+- Response (`200 OK`): `{ "token": "<jwt-access-token>", "user": { ... } }`
+- Errors: `503 GOOGLE_AUTH_NOT_CONFIGURED` (if `GOOGLE_CLIENT_ID` is unset), `401 INVALID_GOOGLE_TOKEN`, `401 GOOGLE_EMAIL_UNVERIFIED`, `409 GOOGLE_ACCOUNT_MISMATCH`.
 
-JWT claims: `{ "sub": "<user.id>", "email": "<user.email>", "role": "customer" | "admin" }`.
-
-Errors:
-- `400 Bad Request` (`VALIDATION_ERROR`): missing/malformed email or empty password.
-- `401 Unauthorized` (`INVALID_CREDENTIALS`): generic invalid email or password error.
-
-Protected requests must send:
-
-```http
-Authorization: Bearer <access-token>
-```
+Protected requests send `Authorization: Bearer <access-token>`.
 
 ---
 
-## Events
+## Events & Real-Time Seat Maps
 
-**Access Policy:** ALL `/api/events*` endpoints require a valid `Authorization: Bearer <token>` header (`401 Unauthorized` when missing or invalid). Event mutations (`POST`, `PUT`, `DELETE`, `add-seats`) additionally require `role: "admin"` (`403 Forbidden` for `customer`).
-
-### `GET /api/events`
-
-List upcoming events (`starts_at >= NOW()`) ordered by `starts_at ASC` with bounded pagination.
-
-Query parameters: `page` (default `1`), `pageSize` (default `12`, max `50`).
-
-Response (`200 OK`):
-
-```json
-{
-  "events": [
-    {
-      "id": "uuid",
-      "eventCode": "TKT-2026-01",
-      "name": "Synthwave Nights",
-      "venue": "Echo Hall",
-      "category": "Music",
-      "startsAt": "2026-12-20T19:00:00.000Z",
-      "ticketPrice": 49.5,
-      "seatsAvailable": 120,
-      "createdAt": "2026-12-11T18:00:00.000Z",
-      "updatedAt": "2026-12-11T18:00:00.000Z"
-    }
-  ],
-  "pagination": {
-    "page": 1,
-    "pageSize": 12,
-    "total": 1,
-    "totalPages": 1
-  }
-}
-```
-
-### `GET /api/events/search`
-
-Search and filter events ordered by `starts_at ASC` with bounded pagination.
-
-| Parameter | Meaning |
-| --- | --- |
-| `name` | Case-insensitive partial event name match |
-| `venue` | Case-insensitive partial venue match |
-| `category` | Case-insensitive exact category match |
-| `from` / `to` | Inclusive start-time range (ISO-8601) |
-| `minPrice` / `maxPrice` | Inclusive non-negative ticket price range |
-| `page` / `pageSize` | Bounded pagination |
-
-Returns `400 Bad Request` (`VALIDATION_ERROR`) if `from > to`, `minPrice > maxPrice`, prices are negative, or dates/pagination are invalid.
-
-### `POST /api/events` (Admin)
-
-Create an event (`201 Created` `{ "event": { ... } }`).
-
-Request:
-
-```json
-{
-  "eventCode": "TKT-2026-01",
-  "name": "Synthwave Nights",
-  "venue": "Echo Hall",
-  "category": "Music",
-  "startsAt": "2026-12-20T19:00:00.000Z",
-  "ticketPrice": 49.5,
-  "seatsAvailable": 120
-}
-```
-
-Errors: `400` invalid input, `401` unauthenticated, `403` non-admin, `409` (`EVENT_CODE_EXISTS`) duplicate `eventCode`.
-
-### `PUT /api/events/:id` (Admin)
-
-Partial or full update of an existing event (`200 OK` `{ "event": { ... } }`).
-Errors: `400` invalid UUID or body, `401` unauthenticated, `403` non-admin, `404` (`EVENT_NOT_FOUND`), `409` (`EVENT_CODE_EXISTS`).
-
-### `DELETE /api/events/:id` (Admin)
-
-Delete an event (`200 OK` `{ "deleted": true, "id": "<uuid>" }`). Enforces `ON DELETE RESTRICT` on `bookings.event_id`.
-Errors: `400` invalid UUID, `401` unauthenticated, `403` non-admin, `404` (`EVENT_NOT_FOUND`), `409` (`EVENT_HAS_BOOKINGS`) if any booking references the event.
-
-### `POST /api/events/:id/add-seats` (Admin)
-
-Atomically increase `seatsAvailable` by a positive integer `seats >= 1` (`200 OK` `{ "event": { ... } }`).
-
-Request:
-
-```json
-{
-  "seats": 50
-}
-```
-
-Errors: `400` invalid UUID or non-integer/`<= 0`, `401` unauthenticated, `403` non-admin, `404` (`EVENT_NOT_FOUND`).
+- `GET /api/events` (Public) — Lists upcoming `published` events ordered by `startsAt ASC` with bounded pagination (`page`, `pageSize`, `sort`, optional `includeAll=true` for authenticated admins).
+- `GET /api/events/search` (Public) — Server-side filtered discovery supporting `name`, `venue`, `location`, `category`, `from`, `to`, `minPrice`, `maxPrice`, `onlyAvailable`, `sort` (`soonest | price_asc | price_desc | seats_desc`), `includePast` (`false` by default), and pagination. Escapes SQL `LIKE` wildcards (`%`, `_`).
+- `GET /api/events/:id` (Public) — Returns full event metadata, `venueDetails` (including `venueType` & `layoutConfig` geometry), `sections` (including `standName`, `tier`, `category`, `colorHex`, `geometryConfig`, price & availability counts), `totalAssignedSeats`, `availableAssignedSeats`, and `startingPrice`.
+- `GET /api/events/:id/seats` (Public) — Returns live PostgreSQL-backed seat inventory (`{ eventId, seats }`) after automatically expiring overdue `held` rows, including coordinates, accessibility marker, price, currency, and availability (`available | held | sold`).
+- `POST /api/events` (`admin`) — Create event (`201`, rejects duplicate `eventCode` with `409 EVENT_CODE_EXISTS`).
+- `PUT /api/events/:id` (`admin`) — Partial update (`409` on duplicate code or incompatible `seatsAvailable` on assigned-seat events).
+- `DELETE /api/events/:id` (`admin`) — Delete unbooked event (`409 EVENT_HAS_BOOKINGS` if referenced by confirmed or cancelled bookings).
+- `POST /api/events/:id/add-seats` (`admin`) — Atomically increment capacity on general-admission events (`409` if event uses assigned seating).
 
 ---
 
-## Bookings
+## Bookings & Assigned-Seat Holds
 
-All booking endpoints require `Authorization: Bearer <token>` (`401 Unauthorized` when missing or invalid).
-
-### `POST /api/events/:id/book`
-
-Request:
-
-```json
-{
-  "tickets": 2
-}
-```
-
-Atomically creates a `confirmed` booking inside a PostgreSQL transaction, capturing `unitPriceAtBooking` and `totalPrice` (`tickets * ticketPrice`) and decrementing `seatsAvailable`.
-
-Response (`201 Created`):
-
-```json
-{
-  "booking": {
-    "id": "uuid",
-    "userId": "uuid",
-    "eventId": "uuid",
-    "tickets": 2,
-    "unitPriceAtBooking": 49.5,
-    "totalPrice": 99,
-    "status": "confirmed",
-    "bookedAt": "2026-12-11T18:10:00.000Z",
-    "cancelledAt": null
-  }
-}
-```
-
-Errors:
-- `400` (`VALIDATION_ERROR`): invalid UUID or `tickets` not an integer `>= 1`.
-- `404` (`EVENT_NOT_FOUND`): event does not exist.
-- `409` (`EVENT_ALREADY_STARTED`): `startsAt <= NOW()`.
-- `409` (`INSUFFICIENT_SEATS`): `tickets > seatsAvailable`.
-
-### `GET /api/bookings/me`
-
-List only the authenticated user's bookings (`200 OK` `{ "bookings": [ ... ], "pagination": { "page": 1, "pageSize": 20, "total": 1, "totalPages": 1 } }`), supporting `?page=1&pageSize=20&status=...`. Each booking includes `id`, `userId`, `eventId`, `tickets`, `unitPriceAtBooking`, `totalPrice`, `totalAmount`, `currency`, `status`, `bookingStatus`, `expiresAt`, `bookedAt`, `cancelledAt`, `seats: [ ... ]` (empty for historical quantity-based bookings), and `event: { ... }`.
-
-### `GET /api/bookings/:id`
-
-Retrieve a single booking owned by the authenticated user (`200 OK` `{ "booking": { ... } }`), including assigned seats and event metadata. Returns `403` for non-owners (`admin` permitted).
-
-### `POST /api/bookings/holds`
-
-Atomically create a 5-minute temporary hold (`status: "pending_payment"`) on specific assigned `event_seats` inside a PostgreSQL transaction using deterministic `SELECT ... FOR UPDATE` ordering, database-time (`NOW()`) expiry, server-side price calculation, and `idempotencyKey` deduplication.
-
-Request:
-
-```json
-{
-  "eventId": "uuid",
-  "seatIds": ["uuid1", "uuid2"],
-  "idempotencyKey": "unique-client-key"
-}
-```
-
-Response (`201 Created`):
-
-```json
-{
-  "bookingId": "uuid",
-  "status": "pending_payment",
-  "seats": [],
-  "totalAmount": 2400,
-  "currency": "INR",
-  "expiresAt": "2026-12-12T10:05:00.000Z"
-}
-```
-
-Errors:
-- `409` (`SEAT_UNAVAILABLE` / `CONFLICT`): one or more seats are already held or sold.
-
-### `DELETE /api/bookings/:id/hold`
-
-Release an active `pending_payment` hold owned by the authenticated user (`200 OK` `{ "booking": { ... } }`), marking seat reservations `released` and booking `cancelled`.
-
-### `POST /api/bookings/:id/cancel`
-
-Cancel a `confirmed` booking owned by the authenticated user before the event starts (`200 OK` `{ "booking": { ... } }`). Atomically marks `status = 'cancelled'`, records `cancelledAt`, releases any confirmed seat reservations, and restores `tickets` to `events.seats_available` once.
-
-Errors:
-- `400` (`VALIDATION_ERROR`): invalid UUID.
-- `403` (`BOOKING_FORBIDDEN`): authenticated user is not the booking owner.
-- `404` (`BOOKING_NOT_FOUND`): booking ID does not exist.
-- `409` (`ALREADY_CANCELLED`): booking is already cancelled.
-- `409` (`EVENT_ALREADY_STARTED`): event has already started (`startsAt <= NOW()`).
+- `POST /api/bookings/holds` (Authenticated customer) — Atomically creates a 5-minute temporary hold (`status: "pending_payment"`) using sorted-ID `SELECT ... FOR UPDATE`, database `NOW()` expiry, server-computed totals, single-currency validation, and `idempotencyKey` deduplication. Returns `201 Created` (`409 SEAT_UNAVAILABLE` on conflict).
+- `DELETE /api/bookings/:id/hold` (Authenticated owner) — Releases an active `pending_payment` hold, freeing `seat_reservations`.
+- `POST /api/events/:id/book` (Authenticated) — Legacy quantity-based booking for explicit general-admission events (`UPDATE events SET seats_available = seats_available - $1 WHERE ... AND seats_available >= $1`). Rejected with `409` on assigned-seat events.
+- `GET /api/bookings/me` (Authenticated) — Paginated (`?page&pageSize&status`) customer booking history returning assigned seats, pricing snapshots, hold expiry timestamp, and historical GA bookings.
+- `GET /api/bookings/:id` (Owner / Admin) — Single booking details with seats and event snapshot (`403` for non-owners).
+- `POST /api/bookings/:id/cancel` (Owner) — Idempotent pre-start cancellation (`409 EVENT_ALREADY_STARTED`, `409 ALREADY_CANCELLED`, `403 BOOKING_FORBIDDEN`). Releases seat reservations or restores GA inventory once and emits `BOOKING_CANCELLED` notification + email job.
 
 ---
 
-## Public Event Detail & Seat Availability
+## Payments (Razorpay Sandbox & Webhooks)
 
-### `GET /api/events` & `GET /api/events/search`
-
-Publicly accessible without authentication (`published` events by default; admins may pass `includeAll=true`). Both exclude past events (`starts_at >= NOW()`) by default; pass `includePast=true` to `GET /api/events/search` to query past events explicitly. Supports `name`, `venue`, `location`, `category`, `from`, `to`, `minPrice`, `maxPrice`, `onlyAvailable`, `sort`, `page`, and `pageSize`.
-
----
-
-## Payments (Razorpay Sandbox & Signature/Webhook Verification)
-
-- `POST /api/payments/orders` (Authenticated owner) — Creates a server-side payment order for an active, unexpired `pending_payment` hold (`503 PAYMENT_PROVIDER_NOT_CONFIGURED` if Razorpay credentials are unset).
-- `POST /api/payments/verify` (Authenticated owner) — Verifies Razorpay HMAC-SHA256 signature (`orderId|paymentId`), atomically confirms the booking & `seat_reservations` if the hold is still active (`409 HOLD_EXPIRED` + `refund_pending` if hold already expired), and automatically issues QR/PDF tickets.
-- `POST /api/payments/fail` (Authenticated owner) — Records Checkout payment failure while keeping an active hold eligible for retry before expiry.
-- `POST /api/payments/webhook` — Verifies `x-razorpay-signature` against raw request body and processes `payment.captured` / `order.paid` / `payment.failed` idempotently.
+- `POST /api/payments/orders` (Owner) — Creates a server-side Razorpay order for an unexpired `pending_payment` hold outside DB transactions (`503 PAYMENT_PROVIDER_NOT_CONFIGURED` if credentials are unset). Supports retry idempotency keys.
+- `POST /api/payments/verify` (Owner) — Verifies Razorpay HMAC-SHA256 signature (`orderId|paymentId`), confirms booking & seat reservations atomically, issues QR/PDF tickets, and records `BOOKING_CONFIRMED` notification + email job (`409 HOLD_EXPIRED` + `refund_pending` if hold expired).
+- `POST /api/payments/fail` (Owner) — Records checkout failure while keeping an unexpired hold open for retry, and emits `PAYMENT_FAILED` notification + email job.
+- `POST /api/payments/webhook` (Public signed webhook) — Verifies `x-razorpay-signature` against raw JSON body and processes `payment.captured`, `order.paid`, and `payment.failed` idempotently.
 
 ---
 
-## Ticketing, QR Codes, PDF Passes & Check-In
+## Tickets, QR Verification & PDF Passes
 
-- `GET /api/tickets/me` (Authenticated) — Lists the customer's issued tickets with signed `TKT1.` QR tokens and PNG data URLs.
-- `GET /api/tickets/:id` (Owner / Admin) — Returns a single ticket with QR data URL.
-- `GET /api/tickets/:id/pdf` (Owner / Admin) — Generates and streams a downloadable `application/pdf` ticket with embedded QR code.
-- `POST /api/admin/tickets/scan` (Admin) — Verifies HMAC-signed `qrToken` or `ticketCode` and atomically checks in an `issued` ticket (`409 ALREADY_CHECKED_IN`, `409 TICKET_CANCELLED`, `400 INVALID_QR_TOKEN`).
-- `GET /api/admin/events/:id/check-ins` (Admin) — Returns live check-in counts and recent check-ins for an event.
-
-### `GET /api/events/:id`
-
-Publicly returns `{ event, venueDetails, sections, totalAssignedSeats, availableAssignedSeats, startingPrice }`.
-
-### `GET /api/events/:id/seats`
-
-Publicly returns real-time PostgreSQL seat inventory (`{ eventId, seats }`) with section, row, seat number, coordinates, price, accessibility flag, and availability (`available` | `held` | `sold`).
+- `GET /api/tickets/me` (Authenticated) — Customer's issued tickets with signed `TKT1.` QR tokens and PNG data URLs.
+- `GET /api/tickets/:id` (Owner / Admin) — Single ticket + QR data URL (`403` for non-owners).
+- `GET /api/tickets/:id/pdf` (Owner / Admin) — Streams dynamically generated `application/pdf` pass (`pdfkit`) with embedded QR matrix (`401`/`403` strictly enforced).
+- `POST /api/admin/tickets/scan` (`admin`) — Timing-safe HMAC verification of `qrToken` or `ticketCode` + atomic check-in (`409 ALREADY_CHECKED_IN`, `409 TICKET_CANCELLED`, `400 INVALID_QR_TOKEN`).
+- `GET /api/admin/events/:id/check-ins` (`admin`) — Real-time gate check-in totals and recent scans.
 
 ---
 
-## Admin Venue & Seat Allocation (`role === 'admin'`)
+## Notifications & Organizer Hosting Inquiries
 
-- `POST /api/admin/venues` — Create a reusable venue.
-- `GET /api/admin/venues` — List all venues.
-- `GET /api/admin/venues/:id` — Get venue details.
-- `PUT /api/admin/venues/:id` — Update venue metadata.
-- `POST /api/admin/venues/:id/sections` — Add a section (e.g., VIP, Gold, Balcony) to a venue.
-- `POST /api/admin/venues/:id/seats/bulk` — Bulk-generate rows and numbered seats with coordinates and accessibility markers.
-- `GET /api/admin/venues/:id/layout` — Retrieve venue with all sections and seats.
-- `POST /api/admin/events/:id/allocate-seats` — Snapshot venue seats and section pricing into `event_seats` for an event.
+- `GET /api/notifications` (Authenticated) — Paginated notifications (`?unreadOnly=true&page=1&pageSize=20`) + `unreadCount`, strictly filtered by `user_id`.
+- `GET /api/notifications/unread-count` (Authenticated) — Lightweight unread count for Navbar polling.
+- `PATCH /api/notifications/:id/read` (Owner) — Marks single notification read (`404` if missing or owned by another user).
+- `PATCH /api/notifications/read-all` (Authenticated) — Marks all user notifications read.
+- `DELETE /api/notifications/:id` (Owner) — Deletes a notification owned by the caller.
+- `POST /api/organizer-inquiries` (Public) — Validates and stores event-hosting inquiries from the global footer (`201 Created`).
+
+---
+
+## Admin Venue, Stadium Layout & Outbox Endpoints (`role === 'admin'`)
+
+- `POST /api/admin/venues`, `GET /api/admin/venues`, `GET /api/admin/venues/:id`, `PUT /api/admin/venues/:id` — Manage venues and stadium `layoutConfig`.
+- `POST /api/admin/venues/:id/sections` — Configure stands, tiers, categories, colors, and section geometry (`geometryConfig`).
+- `POST /api/admin/venues/:id/seats/bulk` — Bulk-generate rows, seats, `(x, y)` coordinates, and accessible seats.
+- `GET /api/admin/venues/:id/layout` — Retrieve complete venue geometry, sections, and seats.
+- `POST /api/admin/events/:id/allocate-seats` — Snapshot venue seats + section pricing in a single validated currency into `event_seats`.
+- `GET /api/admin/email-jobs` — View email outbox jobs (`SENT`, `PENDING`, `PROCESSING`, `FAILED`), transport mode (`smtp` vs `local_capture`), retry counts, and errors (zero secrets exposed).
+- `POST /api/admin/email-jobs/:id/retry` — Reset a failed email job for immediate background retry.
+- `GET /api/admin/organizer-inquiries` — View incoming organizer hosting requests.

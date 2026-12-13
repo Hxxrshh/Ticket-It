@@ -1,6 +1,6 @@
-# Ticket-It — Event Ticket Booking System
+# Ticket-It — Production-Grade Assigned-Seat Event Ticketing Platform
 
-A full-stack **Event Ticket Booking System** built with **Test-Driven Development (TDD)**, clean SOLID architecture, transactional PostgreSQL concurrency control, and a bold editorial React + Tailwind CSS single-page application.
+A full-stack, assigned-seat **Event Ticket Booking System** engineered with **Test-Driven Development (TDD)**, clean SOLID boundaries, transactional PostgreSQL 16 concurrency control, interactive SVG stadium seat maps, Razorpay checkout, HMAC-signed QR/PDF digital ticketing, Google OAuth 2.0, and a durable SMTP notification outbox.
 
 ---
 
@@ -8,34 +8,77 @@ A full-stack **Event Ticket Booking System** built with **Test-Driven Developmen
 
 ```text
 ┌─────────────────────────────────────┐         /api + JWT          ┌─────────────────────────────────────────────────────┐
-│        Browser (React SPA)          │ ──────────────────────────► │               RESTful API (Express 5)               │
-│  Vite · TypeScript · Tailwind CSS   │                             │                                                     │
-│  pages → components → api/client.ts │ ◄────────────────────────── │  routes → Zod validate → controllers → services     │
-│  AuthContext · useResource hook     │       JSON + Error Envelope │     → repository ports → pg Pool (PostgreSQL)       │
-└─────────────────────────────────────┘                             │  authenticate · authorize('admin') · errorHandler   │
-                                                                    └──────────────────────────┬──────────────────────────┘
+│        Browser (React 19 SPA)       │ ──────────────────────────► │               RESTful API (Express 5)               │
+│  Vite · TypeScript · Tailwind v4    │                             │                                                     │
+│  • Public Event Discovery           │ ◄────────────────────────── │  routes → Zod validate() → controllers → services   │
+│  • Interactive SVG Stadium Map      │       JSON + Error Envelope │    → repository ports → pg Pool (PostgreSQL 16)     │
+│  • Razorpay + QR/PDF My Tickets     │                             │  Google OAuth · Razorpay · QR/PDF · Outbox Worker   │
+│  • Notification Bell · Admin Studio │                             │  helmet · CORS · Rate Limit · /metrics · /readyz    │
+└─────────────────────────────────────┘                             └──────────────────────────┬──────────────────────────┘
                                                                                                │
                                                                                                ▼
                                                                     ┌─────────────────────────────────────────────────────┐
-                                                                    │              PostgreSQL 16 (Relational)             │
-                                                                    │  users · events · bookings (SELECT ... FOR UPDATE)  │
+                                                                    │              PostgreSQL 16 (9 Migrations)           │
+                                                                    │  Row Locks (FOR UPDATE) · Partial Unique Indexes    │
+                                                                    │  Transactional Outbox (SKIP LOCKED) · DB NOW()      │
                                                                     └─────────────────────────────────────────────────────┘
 ```
 
-### Key Engineering & Domain Highlights
-- **Public Event Discovery & Dedicated Event Pages:** Logged-out visitors can browse, search, and filter `published` events (`/events` & `/events/:id`) by name, category, venue, location, date, price, and availability without authentication.
-- **Interactive SVG Stadium & Theater Seat Maps:** Database-driven SVG stadium map (`StadiumMap`, `StadiumField`, `StadiumSection`, `SeatNode`, zoom/pan, accessibility markers, and 12s live polling) backed by reusable venues, sections, `venue_seats`, `event_seats` price/coordinate snapshots, and `seat_reservations` partial unique index (`WHERE status IN ('held', 'confirmed')`).
-- **Authentication, Google Sign-In & RBAC:** `POST /api/auth/register` (email normalization, `bcryptjs` hashing, forced `customer` role, `409` duplicate conflict), `POST /api/auth/login` (signed JWT), and `POST /api/auth/google` (server-side cryptographic ID token verification via `google-auth-library`, verified email enforcement, safe account linking). Booking holds, tickets, notifications, and `/api/admin/*` endpoints enforce JWT & role-based access control (`401`/`403`).
-- **Atomic Concurrency & Zero Overselling (100-User Stress Tested):** `POST /api/bookings/holds` locks seats in deterministic order (`SELECT ... FOR UPDATE`), enforces idempotency keys, and expires 5-minute holds using PostgreSQL `NOW()`. Explicitly tested with **100 concurrent buyers racing for the final 10 quantity seats** AND **100 concurrent customers racing for the same assigned seat** (`1` hold created `201`, `99` rejected `409`).
-- **Razorpay Checkout & Digital QR/PDF Ticketing:** Server-side order creation, HMAC signature & webhook verification, automatic ticket issuance (`TKT1.` HMAC-signed QR codes), downloadable `pdfkit` PDF tickets (`/api/tickets/:id/pdf`), customer `My Tickets` view, and Admin QR check-in scanner.
-- **Transactional Outbox, Notifications & SMTP Email Service:** PostgreSQL-backed outbox (`notifications` + `email_jobs`) guarantees idempotent in-app notifications (`NotificationBell` + `/notifications`), `Nodemailer` HTML/text confirmation, payment-failure, and cancellation emails with exponential-backoff retries, and an Admin `Email Delivery` monitor.
-- **Global Footer & Organizer Inquiries:** Persistent footer across all pages with an interactive organizer event-hosting inquiry form (`POST /api/organizer-inquiries`), surfaced directly in the Admin console.
+---
+
+## Key Capabilities & Production-Readiness Matrix
+
+Every core feature is wired end-to-end across React, Express, and PostgreSQL with explicit automated verification — zero mocked business workflows or UI dead ends:
+
+| Area | Implemented Capability | Production Safeguard |
+| --- | --- | --- |
+| **Authentication & OAuth** | Email/password (`POST /api/auth/register`, `POST /api/auth/login`) + **Google Identity Services** (`POST /api/auth/google`, `GET /api/auth/config`). | `bcryptjs` hashing, constant-time dummy compare for unknown accounts, server-side `OAuth2Client.verifyIdToken` (`email_verified === true`), cross-account `google_sub` hijack protection (`409`), per-IP credential rate limiting (`429`). |
+| **Public Event Discovery** | Unauthenticated catalog browsing (`GET /api/events`), server-side multi-filter search (`GET /api/events/search`), and dedicated event detail pages (`/events/:id`). | Chronological ordering, `starts_at >= NOW()` upcoming filter parity (`includePast=true` opt-in), escaped `LIKE` wildcards, bounded pagination, and deliberate artwork fallbacks. |
+| **Interactive Stadium & Venue Maps** | Modular SVG `StadiumMap` (`StadiumField`, `StadiumSection`, `SeatNode`, zoom/pan, accessible markers, tooltips, 12s live polling) + `AssignedSeatMap`. | Driven strictly by PostgreSQL geometry (`layout_config`, `geometry_config`, `event_seats` price/coordinate snapshots); never trusts client-side availability or prices. |
+| **Zero-Oversell Seat Holds** | `POST /api/bookings/holds` (5-min server-timed holds) & `DELETE /api/bookings/:id/hold`, plus legacy GA atomic bookings (`POST /api/events/:id/book`). | Sorted-UUID `SELECT ... FOR UPDATE` locks prevent deadlocks; partial unique index `WHERE status IN ('held', 'confirmed')` makes double-booking physically impossible; tested with **100 concurrent buyers**. |
+| **Razorpay Payment Lifecycle** | `POST /api/payments/orders`, `/verify`, `/fail`, `/webhook` supporting Razorpay Checkout + retries inside active holds. | External API calls execute strictly outside DB transactions; timing-safe HMAC verification for checkout + `rawBody` webhooks; late payments after hold expiry mark `refund_pending` (`409 HOLD_EXPIRED`). |
+| **Digital QR & PDF Passes** | Automatic ticket issuance on verified payment, `My Tickets` (`/my-tickets`), downloadable PDF passes (`/api/tickets/:id/pdf`), and Admin QR gate scanner (`/api/admin/tickets/scan`). | `TKT1.<id>.<hmac>` QR tokens verified via `crypto.timingSafeEqual`; PDF downloads enforce owner/admin JWT checks (`401`/`403`); gate scan prevents double entry (`409 ALREADY_CHECKED_IN`) and honours cancellations. |
+| **Notifications & Email Outbox** | In-app `NotificationBell` + `/notifications` centre; `Nodemailer` HTML/text confirmation, ticket, failure, and cancellation emails with PDF attachments. | PostgreSQL transactional outbox (`notifications` + `email_jobs`) deduplicated by `idempotency_key`; `SKIP LOCKED` worker with exponential backoff retries; SMTP failure never rolls back a confirmed booking. |
+| **Admin Studio & Organizer Desk** | Event CRUD & lifecycle, reusable Venues/Sections/Bulk Seat Generator & Pricing, Seat Allocation, QR Check-In, Email Outbox monitor + Retry, and Organizer Hosting Inquiries from the global footer (`POST /api/organizer-inquiries`). | Strict `authorize('admin')` RBAC, `ON DELETE RESTRICT` blocking deletion of events with bookings (`409`), single-currency enforcement, zero secret exposure. |
+| **Operations & Observability** | `/healthz`, `/readyz` (`SELECT 1`), Prometheus `/metrics`, structured JSON request logs (`X-Request-Id`), Docker Compose stack + Nginx proxy + backup/restore scripts + `render.yaml` / `vercel.json`. | Non-root multi-stage Alpine images, `dumb-init`, read-only container filesystems, strict `cap_drop: [ALL]`, automated `pg_dump` backups, zero `npm audit` vulnerabilities. |
+
+---
+
+## Booking, Hold, Payment & Ticketing Lifecycle
+
+```text
+  Select Seats ──► POST /api/bookings/holds (5m PostgreSQL NOW() lock)
+                         │
+            ┌────────────┼────────────┐
+            ▼                         ▼
+    Hold Expires (>5m)        Razorpay Checkout
+   (409 if paid late ->      (Order + Signature /
+     refund_pending)           Signed Webhook)
+                                      │
+                         ┌────────────┴────────────┐
+                         ▼                         ▼
+                  Payment Failed             Verified Payment
+           (Retry allowed inside TTL;     (Single DB Transaction:
+            PAYMENT_FAILED outbox)         Confirm Booking + Seats,
+                                           Issue TKT1. QR Tickets,
+                                           Enqueue Notification &
+                                           SMTP Email w/ PDF Pass)
+```
+
+---
+
+## Deep Documentation
+
+- [Architecture, Database Schema & Invariants](docs/architecture.md) — Layered SOLID design, migrations `001`–`009`, concurrency locking proofs, outbox reliability, and OWASP security controls.
+- [REST API Contract](docs/api.md) — Complete endpoint specs, auth/RBAC policies, error envelopes, and status codes.
+- [Testing, Verification & Zero-Gap Matrix](docs/testing-and-delivery.md) — Full test pyramid and invariant coverage proof.
+- [Containerization & Backup Operations](docs/dockerization.md) — Production Dockerfiles, Nginx reverse proxy, and PostgreSQL backup/restore runbook.
 
 ---
 
 ## Screenshots
 
-### 1. Editorial Sign In & Registration
+### 1. Editorial Sign In, Registration & Google SSO
 ![Ticket-It Login Screen](docs/screenshots/01-auth-login.png)
 
 ### 2. Interactive Events Dashboard & Live Infographics
@@ -47,7 +90,7 @@ A full-stack **Event Ticket Booking System** built with **Test-Driven Developmen
 ### 4. My Bookings — Perforated Digital Ticket Stubs & Cancellation
 ![Ticket-It My Bookings](docs/screenshots/04-my-bookings.png)
 
-### 5. Admin Event Studio
+### 5. Admin Event & Venue Studio
 ![Ticket-It Admin Studio](docs/screenshots/05-admin-studio.png)
 
 ### 6. Interactive Stadium Seating Map
@@ -55,69 +98,36 @@ A full-stack **Event Ticket Booking System** built with **Test-Driven Developmen
 
 ---
 
-## Local Setup & Run Instructions
+## Setup & Deployment
 
-### Prerequisites
-- **Node.js** `>= 20.0.0` (verified on `v25.8.0`) and **npm**
-- **PostgreSQL 16+** (local PostgreSQL instance or containerized PostgreSQL listening on `localhost:5432` with `event_booking` and `event_booking_test` databases)
+### Local Development
+- **Prerequisites:** Node.js `>= 20.0.0`, PostgreSQL 16 (`event_booking` and `event_booking_test` databases).
+- Install dependencies & configure environment:
+  ```bash
+  npm install
+  cp .env.example .env
+  cp apps/api/.env.example apps/api/.env
+  ```
+- Run all 9 PostgreSQL migrations, seed admin (`admin@example.com` / `AdminPass123!`) + sample events (including `TKT-SPORT-404` stadium layout), and start API + SPA:
+  ```bash
+  npm run db:migrate
+  npm run db:seed
+  npm run dev:api   # http://localhost:4000
+  npm run dev:web   # http://localhost:5174 (proxies /api -> :4000)
+  ```
+- Optional integrations in `apps/api/.env`: `GOOGLE_CLIENT_ID`, `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` / `RAZORPAY_WEBHOOK_SECRET`, and `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `EMAIL_FROM_ADDRESS`.
 
-### 1. Install Dependencies
-```bash
-npm install
-```
-
-### 2. Configure Environment Variables
-Copy the example environment files and adjust credentials if needed:
-```bash
-cp .env.example .env
-cp apps/api/.env.example apps/api/.env
-```
-
-Default local API configuration (`apps/api/.env`):
-```env
-PORT=4000
-NODE_ENV=development
-DATABASE_URL=postgresql://postgres:postgres@localhost:5432/event_booking?schema=public
-TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/event_booking_test?schema=public
-JWT_SECRET=change-me-to-a-long-random-secret-in-local-env
-JWT_EXPIRES_IN=1d
-CORS_ORIGIN=http://localhost:5173,http://localhost:5174
-SEED_ADMIN_EMAIL=admin@example.com
-SEED_ADMIN_PASSWORD=AdminPass123!
-```
-
-### 3. Run Database Migrations & Seed Initial Data
-```bash
-npm run db:migrate
-npm run db:seed
-```
-This creates the `users`, `events`, `bookings`, and `schema_migrations` tables and seeds the initial admin (`admin@example.com` / `AdminPass123!`) plus 4 upcoming sample events.
-
-### 4. Start Backend API & Frontend SPA
-In two terminals (or concurrently):
-```bash
-# Terminal 1 — Express API on http://localhost:4000
-npm run dev:api
-
-# Terminal 2 — React SPA on http://localhost:5174 (proxies /api -> :4000)
-npm run dev:web
-```
-
-Open `http://localhost:5174` in your browser.
-
----
-
-## Containerized Setup (Docker Compose)
-
-Ticket-It includes production-hardened, non-root multi-stage Docker images and a single-command Docker Compose stack (`postgres` &rarr; `migrate` &rarr; `api` &rarr; `web` Nginx reverse proxy).
-
+### Containerized Production Stack (Docker Compose)
 ```bash
 cp .env.docker.example .env.docker
 docker compose --env-file .env.docker up -d --build
 docker compose --env-file .env.docker --profile seed run --rm seed
 ```
+Open `http://localhost:8080`. See [`docs/dockerization.md`](docs/dockerization.md) for backup/restore verification (`scripts/db/backup.sh` & `scripts/db/restore.sh`).
 
-Open `http://localhost:8080`. PostgreSQL remains private inside the internal Docker network (`postgres_data` persistent volume) with automated scheduled backups (`db-backup` + `scripts/db/backup.sh` / `scripts/db/restore.sh`) and Nginx serves `/api/*` via same-origin reverse proxy. See [`docs/dockerization.md`](docs/dockerization.md) for full architecture, security hardening, backup/restore testing, and troubleshooting details.
+### Cloud Deployment Blueprint
+- [`render.yaml`](render.yaml) provisions Managed PostgreSQL 16 + Express API (auto-running migrations & idempotent seed on boot) + Static React SPA.
+- [`apps/web/vercel.json`](apps/web/vercel.json) provides SPA rewrite support if deploying the frontend to Vercel.
 
 ---
 
@@ -126,25 +136,24 @@ Open `http://localhost:8080`. PostgreSQL remains private inside the internal Doc
 ```text
 .
 ├── apps/
-│   ├── api/                 # Express 5 + TypeScript + pg REST API
-│   │   ├── src/             # config, domain, validators, repositories, services, controllers, routes
-│   │   └── tests/           # Vitest unit & real-PostgreSQL integration tests
-│   └── web/                 # React 19 + Vite + Tailwind CSS v4 SPA
-│       └── src/             # api client, AuthContext, hooks, components, pages, Vitest tests
-├── docs/
-│   ├── api.md               # REST API contract
-│   ├── architecture.md      # System design & business invariants
-│   ├── testing-and-delivery.md
-│   └── screenshots/         # Genuine captured application screenshots
+│   ├── api/                 # Express 5 + TypeScript + PostgreSQL 16 REST API & Outbox Worker
+│   │   ├── src/             # config, db/migrations (001–009), domain, validators, repositories, services, controllers, routes, telemetry
+│   │   └── tests/           # Vitest unit & real-PostgreSQL integration suites (22 files, 73 tests)
+│   └── web/                 # React 19 + TypeScript + Vite 6 + Tailwind CSS v4 SPA
+│       └── src/             # api client, AuthContext, GoogleSignInButton, stadium/, NotificationBell, Footer, pages, Vitest tests
+├── docs/                    # Architecture, REST API contract, testing matrix, Docker runbook, screenshots
 ├── prompts/                 # Raw, unedited AI session transcripts (.jsonl)
-└── tests/e2e/               # Playwright end-to-end suite (Tiers 1–4)
+├── scripts/db/              # Automated PostgreSQL backup & restore scripts
+├── tests/e2e/               # Playwright Chromium end-to-end suite (129 tests)
+├── docker-compose.yml       # Hardened multi-container stack (postgres, migrate, api, web, db-backup)
+└── render.yaml              # Cloud Blueprint deployment manifest
 ```
 
 ---
 
-## Test Report
+## Verified Test Report
 
-All suites were executed after final application edits against real PostgreSQL (`event_booking_test` for backend integration, `event_booking` for live Chromium E2E).
+All suites were executed against **real PostgreSQL 16** (`event_booking_test` / `event_booking`) and **real Chromium**.
 
 - **Date:** 2026-12-13
 - **Environment:** macOS (arm64), Node.js `v25.8.0`, PostgreSQL `16-alpine`, Google Chrome (Playwright)
@@ -153,7 +162,8 @@ All suites were executed after final application edits against real PostgreSQL (
 | --- | --- | --- | --- |
 | **Type-Check** | `npm run typecheck` | **Passed (0 errors)** | `apps/api` and `apps/web` TypeScript strict check |
 | **Production Build** | `npm run build` | **Passed (0 warnings)** | `tsc` API emit + code-split Vite production bundle |
-| **Backend Unit & Real-PG Integration** | `npm run test:api` | **22 files, 73 / 73 passed** | Env/migrations/seed, health/CORS/helmet, Auth/JWT/**Google OAuth**/RBAC, Events CRUD/search/wildcard escaping, parallel `add-seats`, atomic 5-on-3 & **100-on-10 concurrent booking stress tests**, Assigned Seating & **Interactive Stadium Geometry**, **Razorpay** payments & **QR/PDF Ticketing**, **Notifications & SMTP Outbox**, organizer inquiries |
+| **Dependency Security** | `npm audit` | **0 vulnerabilities** | Full workspace audit including `google-auth-library`, `zod`, `vitest` |
+| **Backend Unit & Real-PG Integration** | `npm run test:api` | **22 files, 73 / 73 passed** | Env/migrations/seed, health/metrics, Auth/JWT/**Google OAuth**/RBAC, Events CRUD/search, parallel `add-seats`, atomic 5-on-3 & **100-on-10 concurrency tests**, Assigned Seating & **Interactive Stadium Geometry**, **Razorpay** payments & **QR/PDF Ticketing**, **Notifications & SMTP Outbox**, organizer inquiries |
 | **Frontend Component Tests** | `npm run test:web` | **3 files, 20 / 20 passed** | `EventCard`, 3-step `BookingModal`, `AssignedSeatMap`, **`StadiumMap`**, **`GoogleSignInButton`**, **`NotificationBell` / `NotificationsPage` / `Footer`**, `EventsDashboardPage`, `MyBookingsPage`, `MyTicketsPage`, `AdminPage` |
 | **Playwright End-to-End (Full Suite)** | `cd tests/e2e && npx playwright test --reporter=list` | **129 / 129 passed (1.4m)** | Tier 1 (52 happy-path UI/API tests), Tier 2 (55 boundary & adversarial cases), Tier 3 (12 cross-feature combinations), Tier 4 (6 concurrent flash-sale & responsive workloads), Phase 1 Assigned Seating (3 E2E), Interactive Stadium Map (1 E2E) |
 
@@ -162,18 +172,18 @@ All suites were executed after final application edits against real PostgreSQL (
 ## My AI Usage
 
 ### AI Tools Used
-- **Google Antigravity (including Teamwork subagents):** Used across implementation, TDD test authoring, UI design, Playwright E2E debugging, and verification.
+- **Google Antigravity (including Teamwork subagents):** Used across architecture alignment, TDD test authoring, backend/frontend implementation, UI design, Playwright E2E debugging, and verification.
 - **GitHub Copilot (VS Code):** Used during initial requirements analysis and planning documentation drafting.
 
 ### How I Used AI
-1. **Architecture & Contract Alignment:** Reviewed the kata specification and defined clean SOLID port interfaces (`IUserRepository`, `IEventRepository`, `IBookingRepository`, `IClock`, `IPasswordHasher`, `ITokenService`), Zod validation schemas, and consistent JSON error envelopes.
-2. **Test-Driven Development (Red–Green–Refactor):** Followed strict TDD commits—writing failing unit and real-PostgreSQL integration tests first, implementing minimal passing code, refactoring cleanly, and using feature branches (`test/backend-edge-cases`, `fix/frontend-e2e-polish`, `test/e2e-full-verification`, `docs/readme-screenshots-and-prompts`) with `Co-authored-by:` trailers on AI-assisted commits.
-3. **Frontend Design & E2E Hardening:** Generated initial visual UI mockups to align on an editorial poster aesthetic, built the React + Tailwind SPA with live SVG infographics and perforated ticket stubs, and resolved real DOM spacing, accessible label collisions, partial-update overwrite risks, and async route-transition issues surfaced by the 125-test Playwright suite.
+1. **Architecture & Contract Alignment:** Defined clean SOLID port interfaces (`IUserRepository`, `IEventRepository`, `IBookingRepository`, `IVenueRepository`, `IGoogleTokenVerifier`, `IPaymentGateway`, `IEmailService`, `IClock`), Zod validation schemas, and consistent JSON error envelopes.
+2. **Test-Driven Development (Red–Green–Refactor):** Implemented features across isolated feature branches (`test/backend-edge-cases`, `fix/frontend-e2e-polish`, `feature/assigned-seating-phase-1`, `feature/razorpay-and-ticketing`, `feature/interactive-stadium-map`, `feature/booking-notifications-email`, etc.) with `Co-authored-by:` commit trailers, validating every change against real PostgreSQL transactions and concurrent contention suites.
+3. **Full-Stack Product Hardening & E2E Triage:** Built the SVG stadium layout, notification outbox worker, Google OAuth verification, and global organizer-inquiry footer, then resolved subtle edge cases caught by Playwright (such as footer route matches affecting login assertions, `/api/auth/config` rate-limit budget isolation, partial-update overwrite risks, and modal accessibility labels).
 
 ### Reflection
-AI accelerated boilerplate setup, boundary-case brainstorming (such as concurrent flash-sale oversell tests, SQL wildcard escaping, and `FixedClock` unit tests), and rapid E2E triage. However, running real PostgreSQL tests and real headless Chrome E2E flows remained essential—automated browser verification caught subtle UX defects (such as `AdminPage` partial edits overwriting concurrent seat changes, modal `aria-label` collisions, and >100-item pagination truncation) that static code review alone would miss.
+AI accelerated boilerplate, edge-case test generation, and UI iteration dramatically. Executing real PostgreSQL concurrency tests and real browser Playwright flows caught subtle integration issues that static review alone would miss — proving that AI-assisted velocity works best when paired with strict automated verification gates.
 
 ### Raw Session Transcripts
-All unedited, unsummarized AI session logs used on this assessment are preserved in the root [`prompts/`](prompts/) directory:
+Unedited session logs captured during initial kata construction are preserved in [`prompts/`](prompts/):
 - [`prompts/antigravity-main-session.jsonl`](prompts/antigravity-main-session.jsonl)
 - [`prompts/antigravity-teamwork-session.jsonl`](prompts/antigravity-teamwork-session.jsonl)
