@@ -1,9 +1,9 @@
 import { useCallback, useState } from 'react';
-import { Loader2, Mail, RefreshCw, RotateCcw } from 'lucide-react';
+import { CalendarPlus, Loader2, Mail, RefreshCw, RotateCcw } from 'lucide-react';
 import { apiClient, ApiClientError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useResource } from '../hooks/useResource';
-import type { EmailJobStatus } from '../types/api';
+import type { EmailJobStatus, OrganizerInquiryDto } from '../types/api';
 import { formatFullDateTime } from '../utils/format';
 
 interface AdminEmailJobsPanelProps {
@@ -38,6 +38,15 @@ export function AdminEmailJobsPanel({ onNotify }: AdminEmailJobsPanelProps) {
   }, [token, statusFilter]);
 
   const { data, loading, error, refetch } = useResource(fetcher, [fetcher]);
+
+  const inquiriesFetcher = useCallback(async () => {
+    if (!token) return { inquiries: [] as OrganizerInquiryDto[] };
+    return apiClient.listAdminOrganizerInquiries(token);
+  }, [token]);
+  const { data: inquiriesData, refetch: refetchInquiries } = useResource(inquiriesFetcher, [
+    inquiriesFetcher,
+  ]);
+  const inquiries = inquiriesData?.inquiries ?? [];
 
   const handleRetry = async (id: string) => {
     if (!token) return;
@@ -198,6 +207,66 @@ export function AdminEmailJobsPanel({ onNotify }: AdminEmailJobsPanelProps) {
           </div>
         </div>
       )}
+
+      {/* Organizer Event Hosting Inquiries */}
+      <div className="pt-4 border-t-2 border-slate-200 space-y-4">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h3 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+              <CalendarPlus className="w-5 h-5 text-amber-600" aria-hidden="true" />
+              Organizer Event Hosting Inquiries
+            </h3>
+            <p className="text-xs text-slate-600 mt-0.5">
+              Incoming requests submitted by event organizers via the footer contact form.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void refetchInquiries()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border-2 border-slate-900 bg-white hover:bg-slate-100 text-xs font-bold cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            Refresh
+          </button>
+        </div>
+
+        {inquiries.length === 0 ? (
+          <div className="bg-white border-2 border-slate-900 rounded-2xl p-6 text-center text-sm text-slate-600">
+            No organizer inquiries submitted yet.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {inquiries.map((inq) => (
+              <div
+                key={inq.id}
+                className="bg-white border-2 border-slate-900 rounded-xl p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
+              >
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-extrabold text-sm text-slate-900">{inq.eventTitle}</span>
+                    {inq.estimatedCapacity && (
+                      <span className="px-2 py-0.5 rounded bg-amber-100 border border-amber-300 text-[11px] font-bold text-amber-900">
+                        ~{inq.estimatedCapacity} seats
+                      </span>
+                    )}
+                    <span className="px-2 py-0.5 rounded bg-indigo-100 border border-indigo-300 text-[10px] font-bold uppercase text-indigo-800">
+                      {inq.status}
+                    </span>
+                  </div>
+                  <div className="text-xs text-slate-700 font-semibold">
+                    {inq.organizerName} ({inq.email})
+                    {inq.organization ? ` • ${inq.organization}` : ''}
+                  </div>
+                  <p className="text-xs text-slate-600">{inq.message}</p>
+                </div>
+                <div className="text-[11px] text-slate-500 whitespace-nowrap">
+                  {formatFullDateTime(inq.createdAt)}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </section>
   );
 }

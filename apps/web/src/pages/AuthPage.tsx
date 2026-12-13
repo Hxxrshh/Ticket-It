@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, Lock, Sparkles, Ticket } from 'lucide-react';
 import { ApiClientError } from '../api/client';
 import { Footer } from '../components/Footer';
+import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { TicketItLogo } from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 
@@ -254,6 +255,12 @@ export function AuthPage({ mode }: AuthPageProps) {
                 <ArrowRight className="w-4 h-4" />
               </button>
             </form>
+
+            <GoogleSignInButton
+              text={isRegister ? 'signup_with' : 'continue_with'}
+              onSuccess={() => navigate(redirectTarget, { replace: true })}
+              onError={(msg) => setError(msg)}
+            />
 
             <div className="mt-6 pt-5 border-t border-slate-200 text-center text-sm text-slate-600">
               {isRegister ? (

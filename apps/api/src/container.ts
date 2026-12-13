@@ -15,6 +15,7 @@ import type {
   IBookingRepository,
   IClock,
   IEventRepository,
+  IGoogleTokenVerifier,
   IHealthChecker,
   IPasswordHasher,
   ITokenService,
@@ -35,6 +36,7 @@ import { AuthService } from './services/auth.service.js';
 import { BookingService } from './services/booking.service.js';
 import { NodemailerEmailService, type IEmailService } from './services/email.service.js';
 import { EventService } from './services/event.service.js';
+import { GoogleOAuthTokenVerifier } from './services/google-auth.adapter.js';
 import { NotificationService } from './services/notification.service.js';
 import { PaymentService } from './services/payment.service.js';
 import { RazorpayPaymentGateway, type IPaymentGateway } from './services/razorpay.gateway.js';
@@ -89,6 +91,7 @@ export interface ContainerOverrides {
   venueRepository?: IVenueRepository;
   passwordHasher?: IPasswordHasher;
   tokenService?: ITokenService;
+  googleTokenVerifier?: IGoogleTokenVerifier;
   paymentGateway?: IPaymentGateway;
   emailService?: IEmailService;
   authRateLimitMax?: number;
@@ -111,8 +114,15 @@ export function createContainer(overrides: ContainerOverrides = {}): AppContaine
   const tokenService =
     overrides.tokenService ??
     new JwtTokenService(env.JWT_SECRET, env.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn']);
+  const googleTokenVerifier =
+    overrides.googleTokenVerifier ?? new GoogleOAuthTokenVerifier(env.GOOGLE_CLIENT_ID);
 
-  const authService = new AuthService(userRepository, passwordHasher, tokenService);
+  const authService = new AuthService(
+    userRepository,
+    passwordHasher,
+    tokenService,
+    googleTokenVerifier,
+  );
   const eventService = new EventService(eventRepository, clock);
   const emailService: IEmailService =
     overrides.emailService ??

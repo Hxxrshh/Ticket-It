@@ -61,6 +61,7 @@ const rawEnvSchema = z.object({
   EMAIL_FROM_NAME: z.string().trim().min(1).default('Ticket-It'),
   EMAIL_FROM_ADDRESS: z.string().trim().email().default('noreply@ticket-it.local'),
   APP_BASE_URL: z.string().trim().url().default('http://localhost:5174'),
+  GOOGLE_CLIENT_ID: z.string().trim().min(1).optional(),
 });
 
 export interface EnvConfig {
@@ -88,6 +89,7 @@ export interface EnvConfig {
   EMAIL_FROM_NAME: string;
   EMAIL_FROM_ADDRESS: string;
   APP_BASE_URL: string;
+  GOOGLE_CLIENT_ID?: string;
 }
 
 export function parseCorsOrigins(raw: string): string[] {
@@ -102,7 +104,14 @@ export function parseCorsOrigins(raw: string): string[] {
 }
 
 export function parseEnv(raw: NodeJS.ProcessEnv): EnvConfig {
-  const parsed = rawEnvSchema.parse(raw);
+  const sanitizedRaw: Record<string, string | undefined> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value === 'string' && value.trim() === '') {
+      continue;
+    }
+    sanitizedRaw[key] = value;
+  }
+  const parsed = rawEnvSchema.parse(sanitizedRaw);
   const corsOrigins = parseCorsOrigins(parsed.CORS_ORIGIN);
 
   return {
@@ -131,6 +140,7 @@ export function parseEnv(raw: NodeJS.ProcessEnv): EnvConfig {
     EMAIL_FROM_NAME: parsed.EMAIL_FROM_NAME,
     EMAIL_FROM_ADDRESS: parsed.EMAIL_FROM_ADDRESS,
     APP_BASE_URL: parsed.APP_BASE_URL.replace(/\/+$/, ''),
+    GOOGLE_CLIENT_ID: parsed.GOOGLE_CLIENT_ID,
   };
 }
 

@@ -23,6 +23,7 @@ interface AuthContextValue {
   isAuthenticated: boolean;
   isAdmin: boolean;
   login: (email: string, password: string) => Promise<SafeUser>;
+  loginWithGoogle: (idToken: string) => Promise<SafeUser>;
   register: (input: { email: string; password: string; name?: string }) => Promise<SafeUser>;
   logout: () => void;
 }
@@ -119,6 +120,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [persistSession],
   );
 
+  const loginWithGoogle = useCallback(
+    async (idToken: string): Promise<SafeUser> => {
+      const res = await apiClient.loginWithGoogle(idToken);
+      persistSession({ token: res.token, user: res.user });
+      return res.user;
+    },
+    [persistSession],
+  );
+
   const register = useCallback(
     async (input: { email: string; password: string; name?: string }): Promise<SafeUser> => {
       await apiClient.register(input);
@@ -139,10 +149,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: Boolean(session?.token),
       isAdmin: session?.user.role === 'admin',
       login,
+      loginWithGoogle,
       register,
       logout,
     }),
-    [session, login, register, logout],
+    [session, login, loginWithGoogle, register, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -26,14 +26,31 @@ export interface IHealthChecker {
 export interface CreateUserRecord {
   email: string;
   name: string | null;
-  passwordHash: string;
+  passwordHash: string | null;
   role: UserRole;
+  authProvider?: 'local' | 'google' | 'hybrid';
+  googleSub?: string | null;
 }
 
 export interface IUserRepository {
   findByEmail(email: string): Promise<User | null>;
   findById(id: string): Promise<User | null>;
+  findByGoogleSub?(googleSub: string): Promise<User | null>;
+  linkGoogleAccount?(userId: string, googleSub: string, name: string | null): Promise<User>;
   create(input: CreateUserRecord): Promise<User>;
+}
+
+export interface VerifiedGoogleIdentity {
+  sub: string;
+  email: string;
+  emailVerified: boolean;
+  name: string | null;
+}
+
+export interface IGoogleTokenVerifier {
+  isConfigured(): boolean;
+  getClientId(): string | null;
+  verifyIdToken(idToken: string): Promise<VerifiedGoogleIdentity>;
 }
 
 export interface CreateEventRecord {

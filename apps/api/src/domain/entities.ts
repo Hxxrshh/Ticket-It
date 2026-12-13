@@ -1,5 +1,7 @@
 export type UserRole = 'customer' | 'admin';
 
+export type AuthProvider = 'local' | 'google' | 'hybrid';
+
 export type BookingStatus =
   | 'pending_payment'
   | 'confirmed'
@@ -19,8 +21,10 @@ export interface User {
   id: string;
   email: string;
   name: string | null;
-  passwordHash: string;
+  passwordHash: string | null;
   role: UserRole;
+  authProvider?: AuthProvider;
+  googleSub?: string | null;
   createdAt: Date;
 }
 
@@ -29,6 +33,7 @@ export interface SafeUser {
   email: string;
   name: string | null;
   role: UserRole;
+  authProvider?: AuthProvider;
   createdAt: string;
 }
 

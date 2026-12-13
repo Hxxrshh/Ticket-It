@@ -55,4 +55,19 @@ describe('parseEnv', () => {
     expect(() => parseEnv({ ...baseEnv, PORT: '70000' })).toThrow();
     expect(() => parseEnv({ ...baseEnv, PORT: 'abc' })).toThrow();
   });
+
+  it('normalizes blank optional environment variables to undefined', () => {
+    const config = parseEnv({
+      ...baseEnv,
+      GOOGLE_CLIENT_ID: '   ',
+      SMTP_HOST: '',
+      RAZORPAY_KEY_ID: '',
+      QR_SECRET: '',
+    });
+
+    expect(config.GOOGLE_CLIENT_ID).toBeUndefined();
+    expect(config.SMTP_HOST).toBeUndefined();
+    expect(config.RAZORPAY_KEY_ID).toBeUndefined();
+    expect(config.QR_SECRET).toBeUndefined();
+  });
 });

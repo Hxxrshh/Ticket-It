@@ -24,11 +24,12 @@ A full-stack **Event Ticket Booking System** built with **Test-Driven Developmen
 
 ### Key Engineering & Domain Highlights
 - **Public Event Discovery & Dedicated Event Pages:** Logged-out visitors can browse, search, and filter `published` events (`/events` & `/events/:id`) by name, category, venue, location, date, price, and availability without authentication.
-- **Assigned-Seat Inventory & 5-Minute Server-Timed Holds:** Reusable venues, sections, and seats (`venues`, `venue_sections`, `venue_seats`, `event_seats` with price/coordinate snapshots, and `seat_reservations` enforced by a partial unique index `WHERE status IN ('held', 'confirmed')`). `POST /api/bookings/holds` locks seats in deterministic order (`SELECT ... FOR UPDATE`), calculates totals server-side, enforces idempotency keys, and expires holds after 5 minutes using PostgreSQL `NOW()`.
-- **Authentication & RBAC:** `POST /api/auth/register` (email normalization, `bcryptjs` hashing, forced `customer` role, `409` duplicate conflict) and `POST /api/auth/login` (signed JWT). Booking holds, `My Bookings`, and `/api/admin/*` endpoints enforce JWT & role-based access control (`401`/`403`).
-- **Atomic Concurrency & Zero Overselling (100-User Stress Tested):** Explicitly tested with **100 concurrent buyers racing for the final 10 quantity seats** AND **100 concurrent customers racing for the same assigned seat** (`1` hold created `201`, `99` rejected `409`).
-- **Admin Venue & Seat Studio:** Administrators can create venues, configure sections, bulk-generate rows/seats with accessibility markers, allocate seats with per-section pricing to events, and manage event lifecycle status (`draft`, `published`, `cancelled`).
-- **Idempotent Pre-Start Cancellation & Hold Release:** Customers can release active `pending_payment` holds (`DELETE /api/bookings/:id/hold`) or cancel `confirmed` bookings before `startsAt` (`POST /api/bookings/:id/cancel`), preserving historical quantity-based bookings.
+- **Interactive SVG Stadium & Theater Seat Maps:** Database-driven SVG stadium map (`StadiumMap`, `StadiumField`, `StadiumSection`, `SeatNode`, zoom/pan, accessibility markers, and 12s live polling) backed by reusable venues, sections, `venue_seats`, `event_seats` price/coordinate snapshots, and `seat_reservations` partial unique index (`WHERE status IN ('held', 'confirmed')`).
+- **Authentication, Google Sign-In & RBAC:** `POST /api/auth/register` (email normalization, `bcryptjs` hashing, forced `customer` role, `409` duplicate conflict), `POST /api/auth/login` (signed JWT), and `POST /api/auth/google` (server-side cryptographic ID token verification via `google-auth-library`, verified email enforcement, safe account linking). Booking holds, tickets, notifications, and `/api/admin/*` endpoints enforce JWT & role-based access control (`401`/`403`).
+- **Atomic Concurrency & Zero Overselling (100-User Stress Tested):** `POST /api/bookings/holds` locks seats in deterministic order (`SELECT ... FOR UPDATE`), enforces idempotency keys, and expires 5-minute holds using PostgreSQL `NOW()`. Explicitly tested with **100 concurrent buyers racing for the final 10 quantity seats** AND **100 concurrent customers racing for the same assigned seat** (`1` hold created `201`, `99` rejected `409`).
+- **Razorpay Checkout & Digital QR/PDF Ticketing:** Server-side order creation, HMAC signature & webhook verification, automatic ticket issuance (`TKT1.` HMAC-signed QR codes), downloadable `pdfkit` PDF tickets (`/api/tickets/:id/pdf`), customer `My Tickets` view, and Admin QR check-in scanner.
+- **Transactional Outbox, Notifications & SMTP Email Service:** PostgreSQL-backed outbox (`notifications` + `email_jobs`) guarantees idempotent in-app notifications (`NotificationBell` + `/notifications`), `Nodemailer` HTML/text confirmation, payment-failure, and cancellation emails with exponential-backoff retries, and an Admin `Email Delivery` monitor.
+- **Global Footer & Organizer Inquiries:** Persistent footer across all pages with an interactive organizer event-hosting inquiry form (`POST /api/organizer-inquiries`), surfaced directly in the Admin console.
 
 ---
 
@@ -48,6 +49,9 @@ A full-stack **Event Ticket Booking System** built with **Test-Driven Developmen
 
 ### 5. Admin Event Studio
 ![Ticket-It Admin Studio](docs/screenshots/05-admin-studio.png)
+
+### 6. Interactive Stadium Seating Map
+![Ticket-It Interactive Stadium Map](docs/screenshots/06-stadium-map.png)
 
 ---
 
@@ -142,16 +146,16 @@ Open `http://localhost:8080`. PostgreSQL remains private inside the internal Doc
 
 All suites were executed after final application edits against real PostgreSQL (`event_booking_test` for backend integration, `event_booking` for live Chromium E2E).
 
-- **Date:** 2026-12-12
+- **Date:** 2026-12-13
 - **Environment:** macOS (arm64), Node.js `v25.8.0`, PostgreSQL `16-alpine`, Google Chrome (Playwright)
 
 | Suite | Command | Result | Coverage Summary |
 | --- | --- | --- | --- |
 | **Type-Check** | `npm run typecheck` | **Passed (0 errors)** | `apps/api` and `apps/web` TypeScript strict check |
-| **Production Build** | `npm run build` | **Passed** | `tsc` API emit + Vite production bundle |
-| **Backend Unit & Real-PG Integration** | `npm run test:api` | **14 files, 51 / 51 passed** | Env/migrations/seed, health/CORS/helmet, Auth/JWT/RBAC, Events CRUD/search/wildcard escaping, parallel `add-seats`, atomic 5-on-3 & **100-on-10 concurrent booking stress tests**, owner/pre-start/concurrent cancellation, `FixedClock` service logic |
-| **Frontend Component Tests** | `npm run test:web` | **1 file, 7 / 7 passed** | `EventCard` sold-out/started states, word spacing & expandable details, **3-step `BookingModal` wizard & interactive seat map**, `EventsDashboardPage` sort/availability/filter chips, `MyBookingsPage` status tabs & digital pass modal, `AuthPage` form validation |
-| **Playwright End-to-End (Tiers 1–4)** | `cd tests/e2e && npx playwright test --reporter=list` | **125 / 125 passed (1.7m)** | Tier 1 (52 happy-path UI/API tests), Tier 2 (55 boundary & adversarial cases), Tier 3 (12 cross-feature combinations), Tier 4 (6 multi-buyer concurrent flash-sale & responsive 390×844 / 1440×900 workloads) |
+| **Production Build** | `npm run build` | **Passed (0 warnings)** | `tsc` API emit + code-split Vite production bundle |
+| **Backend Unit & Real-PG Integration** | `npm run test:api` | **22 files, 73 / 73 passed** | Env/migrations/seed, health/CORS/helmet, Auth/JWT/**Google OAuth**/RBAC, Events CRUD/search/wildcard escaping, parallel `add-seats`, atomic 5-on-3 & **100-on-10 concurrent booking stress tests**, Assigned Seating & **Interactive Stadium Geometry**, **Razorpay** payments & **QR/PDF Ticketing**, **Notifications & SMTP Outbox**, organizer inquiries |
+| **Frontend Component Tests** | `npm run test:web` | **3 files, 20 / 20 passed** | `EventCard`, 3-step `BookingModal`, `AssignedSeatMap`, **`StadiumMap`**, **`GoogleSignInButton`**, **`NotificationBell` / `NotificationsPage` / `Footer`**, `EventsDashboardPage`, `MyBookingsPage`, `MyTicketsPage`, `AdminPage` |
+| **Playwright End-to-End (Full Suite)** | `cd tests/e2e && npx playwright test --reporter=list` | **129 / 129 passed (1.4m)** | Tier 1 (52 happy-path UI/API tests), Tier 2 (55 boundary & adversarial cases), Tier 3 (12 cross-feature combinations), Tier 4 (6 concurrent flash-sale & responsive workloads), Phase 1 Assigned Seating (3 E2E), Interactive Stadium Map (1 E2E) |
 
 ---
 

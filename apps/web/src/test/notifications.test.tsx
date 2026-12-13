@@ -105,7 +105,7 @@ describe('NotificationBell & NotificationsPage', () => {
     renderWithAuth(<Footer onNotify={onNotify} />);
 
     expect(screen.getByText(/Want to host your event on Ticket-It\?/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Contact Admin to Host/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Request Event Listing/i }));
 
     fireEvent.change(screen.getByPlaceholderText('Aarav Mehta'), {
       target: { value: 'Aarav Mehta' },

@@ -11,6 +11,7 @@ import type {
   EventSeatDto,
   EventSearchParams,
   NotificationDto,
+  OrganizerInquiryDto,
   PaginatedEventsResponse,
   PaginationMeta,
   SafeUser,
@@ -110,12 +111,20 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 }
 
 export const apiClient = {
+  getAuthConfig(): Promise<{ googleEnabled: boolean; googleClientId: string | null }> {
+    return request('/auth/config');
+  },
+
   register(payload: { email: string; password: string; name?: string }): Promise<{ user: SafeUser }> {
     return request('/auth/register', { method: 'POST', body: payload });
   },
 
   login(payload: { email: string; password: string }): Promise<{ token: string; user: SafeUser }> {
     return request('/auth/login', { method: 'POST', body: payload });
+  },
+
+  loginWithGoogle(idToken: string): Promise<{ token: string; user: SafeUser }> {
+    return request('/auth/google', { method: 'POST', body: { idToken } });
   },
 
   listEvents(
@@ -434,5 +443,11 @@ export const apiClient = {
     message: string;
   }): Promise<{ inquiry: { id: string; status: string; createdAt: string } }> {
     return request('/organizer-inquiries', { method: 'POST', body: payload });
+  },
+
+  listAdminOrganizerInquiries(
+    token: string,
+  ): Promise<{ inquiries: OrganizerInquiryDto[] }> {
+    return request('/admin/organizer-inquiries', { token });
   },
 };

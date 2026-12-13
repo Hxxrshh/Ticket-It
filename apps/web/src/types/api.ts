@@ -347,3 +347,15 @@ export interface EmailJobDto {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface OrganizerInquiryDto {
+  id: string;
+  organizerName: string;
+  email: string;
+  organization: string | null;
+  eventTitle: string;
+  estimatedCapacity: number | null;
+  message: string;
+  status: string;
+  createdAt: string;
+}

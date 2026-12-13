@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { CalendarPlus, CheckCircle2, Mail, Send, ShieldCheck, Ticket, X } from 'lucide-react';
 import { apiClient, ApiClientError } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { TicketItLogo } from './Navbar';
 
 interface FooterProps {
@@ -9,6 +10,7 @@ interface FooterProps {
 }
 
 export function Footer({ onNotify }: FooterProps) {
+  const { user } = useAuth();
   const [modalOpen, setModalOpen] = useState(false);
   const [organizerName, setOrganizerName] = useState('');
   const [email, setEmail] = useState('');
@@ -90,7 +92,7 @@ export function Footer({ onNotify }: FooterProps) {
             </h2>
             <p className="text-sm text-slate-800 mt-1 leading-relaxed">
               Launch assigned stadium or theater seat maps, atomic 5-minute holds, Razorpay checkout,
-              and automated QR + PDF ticket delivery. Reach out to the platform admin to list your event.
+              and automated QR + PDF ticket delivery. Reach out to our event hosting team to list your event.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 shrink-0">
@@ -103,14 +105,14 @@ export function Footer({ onNotify }: FooterProps) {
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border-2 border-slate-900 bg-slate-950 hover:bg-slate-800 text-[#FFE600] text-sm font-extrabold shadow-[4px_4px_0px_#0f172a] cursor-pointer transition-transform active:translate-y-0.5"
             >
               <Send className="w-4 h-4" aria-hidden="true" />
-              Contact Admin to Host
+              Request Event Listing
             </button>
             <a
-              href="mailto:admin@example.com?subject=Host%20an%20Event%20on%20Ticket-It"
+              href="mailto:events@ticket-it.local?subject=Host%20an%20Event%20on%20Ticket-It"
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-slate-900 bg-white hover:bg-slate-100 text-slate-900 text-sm font-bold"
             >
               <Mail className="w-4 h-4" aria-hidden="true" />
-              admin@example.com
+              events@ticket-it.local
             </a>
           </div>
         </div>
@@ -131,15 +133,28 @@ export function Footer({ onNotify }: FooterProps) {
             <Ticket className="w-3.5 h-3.5" aria-hidden="true" />
             Discover Events
           </Link>
-          <Link to="/my-bookings" className="hover:text-slate-950 hover:underline">
-            My Bookings
-          </Link>
-          <Link to="/my-tickets" className="hover:text-slate-950 hover:underline">
-            My Tickets
-          </Link>
-          <Link to="/notifications" className="hover:text-slate-950 hover:underline">
-            Notifications
-          </Link>
+          {user ? (
+            <>
+              <Link to="/my-bookings" className="hover:text-slate-950 hover:underline">
+                My Bookings
+              </Link>
+              <Link to="/my-tickets" className="hover:text-slate-950 hover:underline">
+                My Tickets
+              </Link>
+              <Link to="/notifications" className="hover:text-slate-950 hover:underline">
+                Notifications
+              </Link>
+            </>
+          ) : (
+            <>
+              <Link to="/login" className="hover:text-slate-950 hover:underline">
+                Sign in
+              </Link>
+              <Link to="/register" className="hover:text-slate-950 hover:underline">
+                Create account
+              </Link>
+            </>
+          )}
           <button
             type="button"
             onClick={() => {

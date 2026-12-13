@@ -26,6 +26,30 @@ export class InMemoryUserRepository implements IUserRepository {
     return this.usersById.get(id) ?? null;
   }
 
+  async findByGoogleSub(googleSub: string): Promise<User | null> {
+    for (const user of this.usersById.values()) {
+      if (user.googleSub === googleSub) return user;
+    }
+    return null;
+  }
+
+  async linkGoogleAccount(
+    userId: string,
+    googleSub: string,
+    name: string | null,
+  ): Promise<User> {
+    const existing = this.usersById.get(userId);
+    if (!existing) throw new Error('User not found');
+    const updated: User = {
+      ...existing,
+      googleSub,
+      authProvider: existing.passwordHash ? 'hybrid' : 'google',
+      name: existing.name ?? name,
+    };
+    this.usersById.set(userId, updated);
+    return updated;
+  }
+
   async create(input: CreateUserRecord): Promise<User> {
     const existing = await this.findByEmail(input.email);
     if (existing) {
@@ -37,6 +61,8 @@ export class InMemoryUserRepository implements IUserRepository {
       name: input.name,
       passwordHash: input.passwordHash,
       role: input.role,
+      authProvider: input.authProvider ?? 'local',
+      googleSub: input.googleSub ?? null,
       createdAt: new Date(),
     };
     this.usersById.set(user.id, user);
